@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>小阳计划桌</title>
+  <meta name="description" content="把一学期，铺进每一周。支持日、三日、周、月视图的本地时间计划桌。">
+  <meta name="theme-color" content="#1F342C">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="小阳计划桌">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-chev-left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-chev-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s7-5.1 7-11a7 7 0 1 0-14 0c0 5.9 7 11 7 11Z"/><circle cx="12" cy="10" r="2.6"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M17 2.5l3.2 3.2L17 9"/><path d="M20 6.5H8.4A4.9 4.9 0 0 0 4 12"/><path d="M7 21.5l-3.2-3.2L7 15"/><path d="M4 17.5h11.6A4.9 4.9 0 0 0 20 12"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 6.5"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4.5h6V7M7 7l1 13h8l1-13"/><path d="M10.5 11v5.5M13.5 11v5.5"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M4.5 17l4.7-4.7 3.4 3.4 2.6-2.6 4.3 4.3"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4.5M8 8l4-4 4 4"/><path d="M4 15.5v3A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-3"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.1"/><path d="M12 2.8v2.4M12 18.8v2.4M4.2 12H1.8M22.2 12h-2.4M5.6 5.6l1.7 1.7M16.7 16.7l1.7 1.7M5.6 18.4l1.7-1.7M16.7 7.3l1.7-1.7"/></symbol>
+    <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2"/><path d="M3 9.5h18M3 14.8h18M8.6 9.5v10M15.4 9.5v10"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.2" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3.5V16M8 12l4 4 4-4"/><path d="M4 16v3a1.5 1.5 0 0 0 1.5 1.5h13A1.5 1.5 0 0 0 20 19v-3"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 9.5h17M8 3.5v3M16 3.5v3"/></symbol>
+    <symbol id="i-note" viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8.5 9h7M8.5 13h7M8.5 17h4"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9L12 3Z"/></symbol>
+    <symbol id="i-gift" viewBox="0 0 24 24"><path d="M4.5 10h15v10h-15z"/><path d="M3 7h18v4H3zM12 7v13"/><path d="M12 7S9.8 3.5 7.8 4.4C5.7 5.4 6.7 7 8.4 7H12ZM12 7s2.2-3.5 4.2-2.6C18.3 5.4 17.3 7 15.6 7H12Z"/></symbol>
+    <symbol id="i-cake" viewBox="0 0 24 24"><path d="M4 20h16M5 20v-6.5c0-.8.7-1.5 1.5-1.5h11c.8 0 1.5.7 1.5 1.5V20"/><path d="M5 16c1.5 0 1.5 1.3 3 1.3s1.5-1.3 3-1.3 1.5 1.3 3 1.3 1.5-1.3 3-1.3 1.5 1.3 2 1.3"/><path d="M9 12V9M15 12V9M12 12V8"/><path d="M9 6.5c0-1 1-1.2 1-2.3M15 6.5c0-1 1-1.2 1-2.3M12 5.5c0-1 1-1.2 1-2.3"/></symbol>
+    <symbol id="i-grip" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="9" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="9" cy="18" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="18" r="1.2" fill="currentColor" stroke="none"/></symbol>
+  </svg>
+
+  <div class="app" id="app">
+    <aside class="rail" id="rail" aria-label="计划桌侧栏"></aside>
+    <main class="desk">
+      <header class="topbar" id="topbar"></header>
+      <div class="banner-host" id="bannerHost"></div>
+      <section class="view-root" id="viewRoot" aria-label="时间计划"></section>
+    </main>
+  </div>
+
+  <div id="drawerRoot"></div>
+  <div id="modalRoot"></div>
+  <div id="toastRoot" class="toast-root" aria-live="polite" aria-atomic="false"></div>
+
+  <div class="boot" id="boot">
+    <div class="boot-sun"></div>
+    <p>小阳计划桌正在铺开…</p>
+  </div>
+
+  <script src="js/core.js" defer></script>
+  <script src="js/my-data.js" defer></script>
+  <script src="js/images.js" defer></script>
+  <script src="js/importer.js" defer></script>
+  <script src="js/calendar.js" defer></script>
+  <script src="js/editor.js" defer></script>
+  <script src="js/dialogs.js" defer></script>
+  <script src="js/wps.js" defer></script>
+  <script src="js/sync.js" defer></script>
+  <script src="js/cloud.js" defer></script>
+  <script src="js/app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+{
+  "name": "小阳计划桌",
+  "short_name": "小阳计划桌",
+  "description": "把一学期，铺进每一周。支持日、三日、周、月视图的本地时间计划桌。",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#172822",
+  "theme_color": "#1F342C",
+  "categories": ["productivity", "education"],
+  "icons": [
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

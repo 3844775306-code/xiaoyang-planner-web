@@ -1,0 +1,835 @@
+/* 小阳计划桌 · 应用入口：状态、导航、快捷键与全局交互 */
+(function () {
+  "use strict";
+
+  const XY = window.XY;
+  const U = XY.util;
+  const M = XY.model;
+  const E = U.escapeHTML;
+
+  const rail = document.getElementById("rail");
+  const topbar = document.getElementById("topbar");
+  const viewRoot = document.getElementById("viewRoot");
+  const bannerHost = document.getElementById("bannerHost");
+  const boot = document.getElementById("boot");
+
+  const VIEWS = [
+    { id: "day", label: "日", key: "1" },
+    { id: "3day", label: "三日", key: "2" },
+    { id: "week", label: "周", key: "3" },
+    { id: "month", label: "月", key: "4" },
+  ];
+
+  let suppressClick = false;
+  let draft = null;
+  let suppressDraftClearUntil = 0;
+
+  const app = {
+    view: "week",
+    anchor: U.today(),
+
+    refresh() {
+      if (!XY.store.state) return;
+      app.range = M.viewRange(app.view, app.anchor);
+      const ctx = {
+        state: XY.store.state,
+        view: app.view,
+        anchor: app.anchor,
+        range: app.range,
+      };
+      renderTopbar(ctx);
+      renderBanner(ctx);
+      XY.calendar.renderRail(rail, ctx);
+      XY.calendar.render(viewRoot, ctx);
+      document.title = `${M.rangeTitle(app.view, app.anchor)} · 小阳计划桌`;
+    },
+
+    setView(view, dateStr) {
+      if (!["day", "3day", "week", "month"].includes(view)) return;
+      clearDraft();
+      if (XY.dialogs) XY.dialogs.closeQuickTask();
+      app.view = view;
+      if (dateStr) {
+        const d = U.parseYMD(dateStr);
+        if (d) app.anchor = d;
+      }
+      persistView();
+      app.refresh();
+    },
+
+    go(dateStr) {
+      const d = U.parseYMD(dateStr);
+      if (!d) return;
+      clearDraft();
+      if (XY.dialogs) XY.dialogs.closeQuickTask();
+      app.anchor = d;
+      persistView();
+      app.refresh();
+    },
+
+    shift(dir) {
+      clearDraft();
+      if (XY.dialogs) XY.dialogs.closeQuickTask();
+      app.anchor = M.shiftAnchor(app.view, app.anchor, dir);
+      persistView();
+      app.refresh();
+    },
+
+    today() {
+      clearDraft();
+      if (XY.dialogs) XY.dialogs.closeQuickTask();
+      app.anchor = U.today();
+      persistView();
+      app.refresh();
+    },
+
+    newTask(opts) {
+      clearDraft();
+      if (XY.dialogs) XY.dialogs.closeQuickTask();
+      XY.editor.open(opts || { date: U.ymd(app.anchor) });
+    },
+  };
+  let installPrompt = null;
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    installPrompt = e;
+  });
+  window.addEventListener("appinstalled", () => {
+    installPrompt = null;
+    if (XY.dialogs) XY.dialogs.toast("已经安装到桌面");
+  });
+
+  app.install = async function () {
+    if (installPrompt) {
+      installPrompt.prompt();
+      try { await installPrompt.userChoice; } catch (err) { /* 忽略 */ }
+      installPrompt = null;
+      return;
+    }
+    const ua = navigator.userAgent || "";
+    const isIOS = /iPad|iPhone|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (isIOS) {
+      XY.dialogs.toast("iPad / iPhone：点 Safari 底部的分享按钮，再选“添加到主屏幕”。");
+    } else {
+      XY.dialogs.toast("手机浏览器菜单里选“安装应用”或“添加到主屏幕”；局域网 HTTP 地址可能只能添加书签。");
+    }
+  };
+
+  window.APP = app;
+
+  /* ------------------------------------------------------------------ *
+   * 顶栏
+   * ------------------------------------------------------------------ */
+
+  function renderTopbar(ctx) {
+    const tabs = VIEWS.map((v) => `<button class="tab ${app.view === v.id ? "is-active" : ""}" role="tab" aria-selected="${app.view === v.id}" data-act="view" data-view="${v.id}" title="${v.label}视图（${v.key}）">
+      ${v.label}<span class="tab-key">${v.key}</span>
+    </button>`).join("");
+
+    topbar.innerHTML = `<div class="topbar-brand">
+        ${XY.calendar.sunSVG("brand-sun")}
+        <span>小阳计划桌</span>
+      </div>
+      <div class="view-tabs" role="tablist" aria-label="切换视图">${tabs}</div>
+      <div class="date-nav">
+        <button class="icon-btn" data-act="prev" title="往前一段（←）" aria-label="往前一段">${XY.calendar.icon("chev-left")}</button>
+        <button class="today-btn" data-act="today" title="回到今天（T）">今天</button>
+        <button class="icon-btn" data-act="next" title="往后一段（→）" aria-label="往后一段">${XY.calendar.icon("chev-right")}</button>
+      </div>
+      <div class="range">
+        <div class="range-title">${E(M.rangeTitle(app.view, app.anchor))}</div>
+        <div class="range-sub">${E(M.rangeSub(app.view, app.anchor))}</div>
+      </div>
+      <div class="topbar-spacer"></div>
+      <div class="topbar-right">
+        <button class="icon-btn" data-act="diary" title="今日日记（J）" aria-label="今日日记">${XY.calendar.icon("note")}</button>
+        <button class="icon-btn" data-act="anniversaries" title="纪念日 / 生日" aria-label="纪念日 / 生日">${XY.calendar.icon("gift")}</button>
+        <button class="icon-btn" data-act="import" title="导入课表" aria-label="导入课表">${XY.calendar.icon("table")}</button>
+        <button class="icon-btn" data-act="settings" title="设置与备份" aria-label="设置与备份">${XY.calendar.icon("settings")}</button>
+        <button class="btn btn-primary" data-act="new-task" data-date="${U.ymd(app.anchor)}" title="新建任务（N）">
+          ${XY.calendar.icon("plus")}<span>新建任务</span>
+        </button>
+      </div>`;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 示例横幅
+   * ------------------------------------------------------------------ */
+
+  function renderBanner(ctx) {
+    const demoCount = XY.store.state.tasks.filter((t) => t.demo).length;
+    if (!demoCount || XY.store.state.settings.bannerDismissed) {
+      bannerHost.innerHTML = "";
+      return;
+    }
+    bannerHost.innerHTML = `<div class="banner">
+      ${XY.calendar.sunSVG("banner-icon")}
+      <div class="banner-text"><b>示例任务已经铺好。</b> 右键单击或长按空白时间段添加任务；把你的课表贴进来，每门课会自动变成一条长期任务。</div>
+      <div class="banner-actions">
+        <button class="btn btn-primary" data-act="import">导入课表</button>
+        <button class="btn btn-quiet" data-act="clear-demo">清除示例</button>
+        <button class="banner-close" data-act="dismiss-banner" aria-label="关闭提示">${XY.calendar.icon("close")}</button>
+      </div>
+    </div>`;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 持久化视图
+   * ------------------------------------------------------------------ */
+
+  function persistView() {
+    const s = XY.store.state.settings;
+    s.view = app.view;
+    s.anchor = U.ymd(app.anchor);
+    XY.store.save({ sync: false });
+  }
+
+  /* ------------------------------------------------------------------ *
+   * 点击
+   * ------------------------------------------------------------------ */
+
+  document.addEventListener("click", (e) => {
+    if (e.target.closest(".drawer-layer") || e.target.closest(".modal-layer") || e.target.closest(".lightbox")) return;
+    if (draft && !e.target.closest(".draft-box, .draft-toolbar") && Date.now() > suppressDraftClearUntil) {
+      clearDraft();
+    }
+    const el = e.target.closest("[data-act]");
+    if (!el) return;
+    if (suppressClick && el.getAttribute("data-act") === "event") {
+      suppressClick = false;
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    const act = el.getAttribute("data-act");
+    if (draft && act !== "confirm-draft" && act !== "cancel-draft") clearDraft();
+
+    if (act === "confirm-draft") {
+      e.preventDefault();
+      e.stopPropagation();
+      const selected = draft;
+      if (!selected) return;
+      const { date, start, end } = selected;
+      clearDraft();
+      XY.editor.open({ date, startMin: start, endMin: end });
+      return;
+    }
+    if (act === "cancel-draft") {
+      e.preventDefault();
+      e.stopPropagation();
+      clearDraft();
+      return;
+    }
+    if (act === "view") { e.preventDefault(); app.setView(el.getAttribute("data-view")); return; }
+    if (act === "prev") { e.preventDefault(); app.shift(-1); return; }
+    if (act === "next") { e.preventDefault(); app.shift(1); return; }
+    if (act === "today") { e.preventDefault(); app.today(); return; }
+    if (act === "new-task") {
+      e.preventDefault();
+      app.newTask({ date: el.getAttribute("data-date") || U.ymd(app.anchor) });
+      return;
+    }
+    if (act === "import") { e.preventDefault(); XY.dialogs.openImport(); return; }
+    if (act === "settings") { e.preventDefault(); XY.dialogs.openSettings(); return; }
+    if (act === "anniversaries") { e.preventDefault(); XY.dialogs.openAnniversaries(); return; }
+    if (act === "open-anniversary") { e.preventDefault(); XY.dialogs.openAnniversaries(el.getAttribute("data-id")); return; }
+    if (act === "go-day") { e.preventDefault(); app.setView("day", el.getAttribute("data-date")); return; }
+    if (act === "month-cell") { e.preventDefault(); app.setView("day", el.getAttribute("data-date")); return; }
+    if (act === "filter-type") {
+      e.preventDefault();
+      const id = el.getAttribute("data-type");
+      const hidden = XY.store.state.settings.hiddenTypes;
+      const idx = hidden.indexOf(id);
+      if (idx >= 0) hidden.splice(idx, 1); else hidden.push(id);
+      XY.store.save();
+      app.refresh();
+      return;
+    }
+    if (act === "diary") {
+      e.preventDefault();
+      XY.dialogs.openDiary(el.getAttribute("data-date") || U.todayStr());
+      return;
+    }
+    if (act === "event") {
+      e.preventDefault();
+      XY.dialogs.openQuickTask({
+        taskId: el.getAttribute("data-id"),
+        date: el.getAttribute("data-date"),
+        anchorEl: el,
+      });
+      return;
+    }
+    if (act === "toggle-subtask") {
+      e.preventDefault();
+      e.stopPropagation();
+      const task = XY.store.taskById(el.getAttribute("data-id"));
+      if (!task) return;
+      const date = el.getAttribute("data-date");
+      const occurrence = XY.model.occurrenceOn(task, date);
+      if (!occurrence) return;
+      const subtasks = JSON.parse(JSON.stringify(occurrence.subtasks || []));
+      const sub = subtasks.find((s) => s.id === el.getAttribute("data-sub-id"));
+      if (!sub) return;
+      sub.done = !sub.done;
+      if (task.mode === "long") {
+        task.exceptions = task.exceptions || {};
+        const prev = task.exceptions[date];
+        task.exceptions[date] = Object.assign({}, prev || {}, { subtasks });
+      } else {
+        task.subtasks = subtasks;
+      }
+      task.updatedAt = new Date().toISOString();
+      XY.store.save();
+      app.refresh();
+      return;
+    }
+    if (act === "toggle-done") {
+      e.preventDefault();
+      e.stopPropagation();
+      const id = el.getAttribute("data-id");
+      const date = el.getAttribute("data-date");
+      const task = XY.store.taskById(id);
+      if (!task) return;
+      XY.store.toggleDone(id, date);
+      app.refresh();
+      return;
+    }
+    if (act === "clear-demo") {
+      e.preventDefault();
+      XY.store.removeDemo();
+      app.refresh();
+      XY.dialogs.toast("示例任务已清除");
+      return;
+    }
+    if (act === "dismiss-banner") {
+      e.preventDefault();
+      XY.store.state.settings.bannerDismissed = true;
+      XY.store.save();
+      renderBanner();
+      return;
+    }
+  });
+
+  /* ------------------------------------------------------------------ *
+   * 点击空白 → 半小时时间框 → 拖上下边缘调整 → 确认后编辑
+   * ------------------------------------------------------------------ */
+
+  function snapQuarter(min) {
+    return Math.round(min / 15) * 15;
+  }
+
+  function clearDraft() {
+    if (!draft) return;
+    if (draft.box && draft.box.parentNode) draft.box.remove();
+    if (draft.toolbar && draft.toolbar.parentNode) draft.toolbar.remove();
+    draft = null;
+  }
+
+  function paintDraft() {
+    if (!draft) return;
+    const rect = draft.col.getBoundingClientRect();
+    if (!rect.height) return;
+    const topPct = (draft.start / 1440) * 100;
+    const heightPct = ((draft.end - draft.start) / 1440) * 100;
+    draft.box.style.top = topPct.toFixed(4) + "%";
+    draft.box.style.height = Math.max(heightPct, 1.2).toFixed(4) + "%";
+    draft.box.querySelector(".draft-box-label").textContent = `${U.clock(draft.start)}–${U.clock(draft.end)}`;
+
+    let toolbarTop = (draft.end / 1440) * rect.height + 7;
+    if (toolbarTop + 40 > rect.height) toolbarTop = Math.max(2, (draft.start / 1440) * rect.height - 42);
+    draft.toolbar.style.top = toolbarTop.toFixed(0) + "px";
+  }
+
+  function beginDraftEdge(mode, e) {
+    if (!draft) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const startRect = draft.col.getBoundingClientRect();
+
+    function move(mv) {
+      if (!draft) return;
+      const rect = draft.col.getBoundingClientRect();
+      if (!rect.height) return;
+      mv.preventDefault();
+      const minute = U.clamp(snapQuarter(((mv.clientY - startRect.top) / startRect.height) * 1440), 0, 23 * 60 + 59);
+      if (mode === "start") {
+        draft.start = U.clamp(Math.min(minute, draft.end - 15), 0, 23 * 60 + 45);
+      } else {
+        draft.end = U.clamp(Math.max(minute, draft.start + 15), 15, 23 * 60 + 59);
+      }
+      paintDraft();
+    }
+
+    function up() {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      suppressDraftClearUntil = Date.now() + 350;
+      if (draft && draft.start === draft.end) {
+        draft.end = Math.min(23 * 60 + 59, draft.start + 30);
+        paintDraft();
+      }
+    }
+
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  }
+
+  function startDraft(e, col) {
+    clearDraft();
+    const rect = col.getBoundingClientRect();
+    if (rect.height < 50) return;
+    const start = U.clamp(snapQuarter(((e.clientY - rect.top) / rect.height) * 1440), 0, 23 * 60 + 30);
+    const end = Math.min(23 * 60 + 59, start + 30);
+    const box = document.createElement("div");
+    box.className = "draft-box";
+    box.innerHTML = `<span class="draft-box-label"></span>
+      <span class="draft-handle is-top" data-draft-edge="start" title="拖动调整开始时间"><i></i></span>
+      <span class="draft-handle is-bottom" data-draft-edge="end" title="拖动调整结束时间"><i></i></span>`;
+    const toolbar = document.createElement("div");
+    toolbar.className = "draft-toolbar";
+    toolbar.innerHTML = `<button type="button" class="draft-ok" data-act="confirm-draft">＋ 新建任务</button><button type="button" class="draft-cancel" data-act="cancel-draft" aria-label="取消">×</button>`;
+    col.appendChild(box);
+    col.appendChild(toolbar);
+    draft = {
+      date: col.getAttribute("data-date"),
+      start,
+      end,
+      box,
+      toolbar,
+      col,
+    };
+    box.querySelector('[data-draft-edge="start"]').addEventListener("pointerdown", (evt) => beginDraftEdge("start", evt));
+    box.querySelector('[data-draft-edge="end"]').addEventListener("pointerdown", (evt) => beginDraftEdge("end", evt));
+    paintDraft();
+    suppressDraftClearUntil = Date.now() + 350;
+  }
+
+  let touchDraftStart = null;
+  let longPressTimer = 0;
+
+  function cancelLongPress() {
+    if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = 0; }
+    touchDraftStart = null;
+  }
+
+  viewRoot.addEventListener("pointerdown", (e) => {
+    if (e.target.closest(".draft-box, .draft-toolbar, .event, .diary-block")) return;
+    const col = e.target.closest(".day-col");
+    if (!col) return;
+    if (e.pointerType !== "touch") return;
+    const scroller = document.querySelector(".cal-scroll");
+    touchDraftStart = {
+      x: e.clientX,
+      y: e.clientY,
+      scroll: scroller ? scroller.scrollTop : 0,
+      col,
+    };
+    if (longPressTimer) clearTimeout(longPressTimer);
+    longPressTimer = setTimeout(() => {
+      const start = touchDraftStart;
+      longPressTimer = 0;
+      touchDraftStart = null;
+      if (!start || !start.col.isConnected) return;
+      const sc = document.querySelector(".cal-scroll");
+      if (sc && Math.abs(sc.scrollTop - start.scroll) > 4) return;
+      startDraft({ clientY: start.y }, start.col);
+      if (navigator.vibrate) { try { navigator.vibrate(12); } catch (err) { /* 忽略 */ } }
+    }, 560);
+  });
+
+  viewRoot.addEventListener("pointermove", (e) => {
+    if (!touchDraftStart || e.pointerType !== "touch") return;
+    const scroller = document.querySelector(".cal-scroll");
+    if (Math.hypot(e.clientX - touchDraftStart.x, e.clientY - touchDraftStart.y) > 10 ||
+      (scroller && Math.abs(scroller.scrollTop - touchDraftStart.scroll) > 4)) {
+      cancelLongPress();
+    }
+  });
+
+  viewRoot.addEventListener("pointerup", () => cancelLongPress());
+  viewRoot.addEventListener("pointercancel", () => cancelLongPress());
+
+  viewRoot.addEventListener("contextmenu", (e) => {
+    if (draft) { e.preventDefault(); return; }
+    if (e.target.closest(".event, .diary-block, .draft-box, .draft-toolbar")) return;
+    const col = e.target.closest(".day-col");
+    if (!col) return;
+    e.preventDefault();
+    startDraft(e, col);
+  });
+
+  /* ------------------------------------------------------------------ *
+   * 拖动：单次任务改时间 / 拖下边缘改时长
+   * ------------------------------------------------------------------ */
+
+  function beginDrag(e, ev) {
+    const task = XY.store.taskById(ev.getAttribute("data-id"));
+    if (!task) return;
+    if (e.pointerType === "touch" || (e.pointerType === "mouse" && e.button !== 0)) return;
+    const col = ev.closest(".day-col");
+    if (!col) return;
+    const rect = col.getBoundingClientRect();
+    if (rect.height < 50) return;
+
+    const date = ev.getAttribute("data-date");
+    const isLong = task.mode === "long";
+    const origStart = Number(ev.getAttribute("data-start"));
+    const origEnd = Number(ev.getAttribute("data-end"));
+    const duration = Math.max(10, origEnd - origStart);
+    const startY = e.clientY;
+    const meta = ev.querySelector(".event-meta > span:first-child");
+    let moved = false;
+    let lastStart = origStart;
+    let raf = 0;
+
+    function paint() {
+      raf = 0;
+      ev.style.top = ((lastStart / 1440) * 100).toFixed(4) + "%";
+      if (meta) meta.textContent = `${U.clock(lastStart)}–${U.clock(lastStart + duration)}`;
+    }
+
+    function move(mv) {
+      const dy = mv.clientY - startY;
+      if (!moved && Math.abs(dy) < 5) return;
+      moved = true;
+      mv.preventDefault();
+      document.body.classList.add("is-dragging");
+      const delta = Math.round((dy / rect.height) * 1440 / 15) * 15;
+      lastStart = U.clamp(origStart + delta, 0, Math.max(0, 23 * 60 + 59 - duration));
+      if (!raf) raf = requestAnimationFrame(paint);
+    }
+
+    function up() {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      document.body.classList.remove("is-dragging");
+      if (!moved) return;
+      suppressClick = true;
+      setTimeout(() => { suppressClick = false; }, 160);
+      const fresh = XY.store.taskById(task.id);
+      if (!fresh) return;
+      const oldStart = fresh.start;
+      const oldEnd = fresh.end;
+      const prevException = fresh.exceptions && fresh.exceptions[date];
+      if (isLong) {
+        fresh.exceptions = fresh.exceptions || {};
+        fresh.exceptions[date] = Object.assign({}, prevException || {}, {
+          start: U.minToHM(lastStart),
+          end: U.minToHM(lastStart + duration),
+          deleted: false,
+        });
+      } else {
+        fresh.start = U.minToHM(lastStart);
+        fresh.end = U.minToHM(lastStart + duration);
+      }
+      XY.store.save();
+      APP.refresh();
+      const dayLabel = U.cnDate(U.parseYMD(date));
+      XY.dialogs.toast(isLong ? `已调整 ${dayLabel} 这一次的时间` : `已移到 ${U.clock(lastStart)}–${U.clock(lastStart + duration)}`, {
+        action: {
+          label: "撤销",
+          onClick: () => {
+            const t = XY.store.taskById(task.id);
+            if (!t) return;
+            if (isLong) {
+              if (prevException) t.exceptions[date] = prevException;
+              else delete t.exceptions[date];
+            } else {
+              t.start = oldStart;
+              t.end = oldEnd;
+            }
+            XY.store.save();
+            APP.refresh();
+          },
+        },
+      });
+    }
+
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  }
+
+  function beginResize(e, ev) {
+    const task = XY.store.taskById(ev.getAttribute("data-id"));
+    if (!task) return;
+    if (e.pointerType === "touch" || (e.pointerType === "mouse" && e.button !== 0)) return;
+    const col = ev.closest(".day-col");
+    if (!col) return;
+    const rect = col.getBoundingClientRect();
+    if (rect.height < 50) return;
+
+    const date = ev.getAttribute("data-date");
+    const isLong = task.mode === "long";
+    const startMin = Number(ev.getAttribute("data-start"));
+    const origEnd = Number(ev.getAttribute("data-end"));
+    const startY = e.clientY;
+    const meta = ev.querySelector(".event-meta > span:first-child");
+    let moved = false;
+    let lastEnd = origEnd;
+    let raf = 0;
+
+    function paint() {
+      raf = 0;
+      ev.style.height = (((lastEnd - startMin) / 1440) * 100).toFixed(4) + "%";
+      if (meta) meta.textContent = `${U.clock(startMin)}–${U.clock(lastEnd)}`;
+    }
+
+    function move(mv) {
+      const dy = mv.clientY - startY;
+      if (!moved && Math.abs(dy) < 3) return;
+      moved = true;
+      mv.preventDefault();
+      document.body.classList.add("is-dragging");
+      const delta = Math.round((dy / rect.height) * 1440 / 15) * 15;
+      lastEnd = U.clamp(origEnd + delta, startMin + 15, 23 * 60 + 59);
+      if (!raf) raf = requestAnimationFrame(paint);
+    }
+
+    function up() {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      document.body.classList.remove("is-dragging");
+      if (!moved) return;
+      suppressClick = true;
+      setTimeout(() => { suppressClick = false; }, 160);
+      const fresh = XY.store.taskById(task.id);
+      if (!fresh) return;
+      const oldEnd = fresh.end;
+      const prevException = fresh.exceptions && fresh.exceptions[date];
+      if (isLong) {
+        fresh.exceptions = fresh.exceptions || {};
+        fresh.exceptions[date] = Object.assign({}, prevException || {}, {
+          start: U.minToHM(startMin),
+          end: U.minToHM(lastEnd),
+          deleted: false,
+        });
+      } else {
+        fresh.end = U.minToHM(lastEnd);
+      }
+      XY.store.save();
+      APP.refresh();
+      const dayLabel = U.cnDate(U.parseYMD(date));
+      XY.dialogs.toast(isLong ? `已调整 ${dayLabel} 这一次的时长` : `时长改为 ${U.clock(startMin)}–${U.clock(lastEnd)}`, {
+        action: {
+          label: "撤销",
+          onClick: () => {
+            const t = XY.store.taskById(task.id);
+            if (!t) return;
+            if (isLong) {
+              if (prevException) t.exceptions[date] = prevException;
+              else delete t.exceptions[date];
+            } else {
+              t.end = oldEnd;
+            }
+            XY.store.save();
+            APP.refresh();
+          },
+        },
+      });
+    }
+
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  }
+
+  viewRoot.addEventListener("pointerdown", (e) => {
+    const ev = e.target.closest(".event");
+    if (!ev) return;
+    if (e.target.closest(".done-btn") || e.target.closest(".event-detail") || e.target.closest(".event-sub") || e.target.closest(".event-tools button")) return;
+    if (e.target.closest("[data-resize]")) {
+      e.preventDefault();
+      e.stopPropagation();
+      beginResize(e, ev);
+      return;
+    }
+    beginDrag(e, ev);
+  });
+
+  viewRoot.addEventListener("dblclick", (e) => {
+    const target = e.target.closest(".event, .m-chip");
+    if (!target) return;
+    if (e.target.closest(".event-sub, .done-btn, .event-tools, .event-grip, .resize-handle")) return;
+    e.preventDefault();
+    XY.dialogs.closeQuickTask();
+    XY.editor.open({ taskId: target.getAttribute("data-id") });
+  });
+
+  rail.addEventListener("dblclick", (e) => {
+    const item = e.target.closest(".agenda-item, .lt-item");
+    if (!item) return;
+    e.preventDefault();
+    XY.dialogs.closeQuickTask();
+    XY.editor.open({ taskId: item.getAttribute("data-id") });
+  });
+
+  /* ------------------------------------------------------------------ *
+   * 键盘
+   * ------------------------------------------------------------------ */
+
+  document.addEventListener("keydown", (e) => {
+    if (e.isComposing) return;
+    if (XY.editor.isOpen() || document.querySelector(".modal-layer") || document.querySelector(".lightbox")) return;
+    if (document.querySelector(".quick-edit") && e.key === "Escape") {
+      e.preventDefault();
+      XY.dialogs.closeQuickTask();
+      return;
+    }
+    if (e.key === "Escape" && draft) {
+      e.preventDefault();
+      clearDraft();
+      return;
+    }
+    const active = document.activeElement;
+    const typing = active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT" || active.isContentEditable);
+
+    if ((e.key === "Enter" || e.key === " ") && active && active.matches(".event, .month-cell, .diary-block")) {
+      e.preventDefault();
+      if (active.matches(".diary-block")) {
+        XY.dialogs.openDiary(active.getAttribute("data-date"));
+        return;
+      }
+      if (active.matches(".event")) {
+        if (e.shiftKey) XY.editor.open({ taskId: active.getAttribute("data-id") });
+        else XY.dialogs.openQuickTask({ taskId: active.getAttribute("data-id"), date: active.getAttribute("data-date"), anchorEl: active });
+      } else if (active.matches(".month-cell")) {
+        app.setView("day", active.getAttribute("data-date"));
+      }
+      return;
+    }
+    if (typing) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    const key = e.key.toLowerCase();
+    if (e.key === "1" || key === "d") { e.preventDefault(); app.setView("day"); return; }
+    if (e.key === "2") { e.preventDefault(); app.setView("3day"); return; }
+    if (e.key === "3" || key === "w") { e.preventDefault(); app.setView("week"); return; }
+    if (e.key === "4" || key === "m") { e.preventDefault(); app.setView("month"); return; }
+    if (key === "t") { e.preventDefault(); app.today(); return; }
+    if (key === "n") { e.preventDefault(); app.newTask({ date: U.ymd(app.anchor) }); return; }
+    if (key === "l") { e.preventDefault(); app.newTask({ date: U.ymd(app.anchor), mode: "long" }); return; }
+    if (key === "j") { e.preventDefault(); XY.dialogs.openDiary(U.todayStr()); return; }
+    if (key === "s") { e.preventDefault(); XY.dialogs.openSettings(); return; }
+    if (key === "i") { e.preventDefault(); XY.dialogs.openImport(); return; }
+    if (key === "a") { e.preventDefault(); XY.dialogs.openAnniversaries(); return; }
+    if (key === "g") { e.preventDefault(); XY.dialogs.openJumpDate((date) => app.go(date)); return; }
+    if (e.key === "?") { e.preventDefault(); XY.dialogs.openShortcuts(); return; }
+    if (e.key === "ArrowLeft") { e.preventDefault(); app.shift(-1); return; }
+    if (e.key === "ArrowRight") { e.preventDefault(); app.shift(1); return; }
+    if (e.key === "Home") {
+      e.preventDefault();
+      const sc = document.querySelector(".cal-scroll");
+      if (sc) sc.scrollTop = (7 * 60 / 1440) * sc.scrollHeight;
+      return;
+    }
+    if (e.key === "PageUp" || e.key === "PageDown") {
+      const sc = document.querySelector(".cal-scroll");
+      if (!sc) return;
+      e.preventDefault();
+      sc.scrollBy({ top: (e.key === "PageDown" ? 1 : -1) * sc.clientHeight * 0.85, behavior: "smooth" });
+    }
+  });
+
+  /* ------------------------------------------------------------------ *
+   * 启动
+   * ------------------------------------------------------------------ */
+
+  const STATIC_HOST = /(^|\.)github\.io$/i.test(location.hostname) || location.protocol === "file:";
+
+  function init() {
+    try {
+      if (STATIC_HOST) document.body.classList.add("is-static-host");
+      const state = XY.bootStore();
+      let loadedMine = 0;
+      let loadedCourses = 0;
+      const mine = window.XY && window.XY.myData;
+      if (mine && Number(state.settings.myDataVersion) !== Number(mine.version)) {
+        const allDemo = state.tasks.every((t) => t.demo);
+        if (allDemo) {
+          loadedMine = XY.store.applyMyData(mine);
+          state.settings.view = "week";
+          state.settings.anchor = U.todayStr();
+          state.settings.myDataVersion = Number(mine.version) || 1;
+          XY.store.save();
+        } else if (Number(state.settings.myDataVersion) === 1 && Array.isArray(mine.courses)) {
+          const existing = new Set(state.tasks.map((t) => t.id));
+          const additions = mine.courses
+            .filter((course) => course && course.id && !existing.has(course.id))
+            .map((course) => XY.model.normalizeTask(course));
+          if (additions.length) {
+            state.tasks.push(...additions);
+            loadedCourses = additions.length;
+            state.settings.hiddenTypes = state.settings.hiddenTypes.filter((id) => id !== "course" && id !== "sport");
+          }
+          state.settings.myDataVersion = Number(mine.version) || 1;
+          XY.store.save();
+        }
+      }
+      const needsTypeMigration = Number(state.settings.typeSchemaVersion) < 3 ||
+        state.types.some((t) => ["homework", "study", "sport", "life", "interest", "other"].includes(t.id));
+      let migratedTypes = 0;
+      if (needsTypeMigration) migratedTypes = XY.store.migrateTaskTypes();
+      if (window.matchMedia && window.matchMedia("(max-width: 600px)").matches) {
+        // 手机上默认日视图，避免周视图在 390px 宽度里横向溢出。
+        state.settings.view = "day";
+        state.settings.anchor = U.todayStr();
+        XY.store.save({ sync: false });
+      }
+      app.view = state.settings.view;
+      app.anchor = U.parseYMD(state.settings.anchor) || U.today();
+      app.refresh();
+      if (!STATIC_HOST && XY.sync) XY.sync.init();
+      if (!STATIC_HOST && XY.wps) XY.wps.init();
+      if (XY.cloud) XY.cloud.init();
+      if (migratedTypes) {
+        setTimeout(() => { if (window.XY.dialogs) XY.dialogs.toast(`已按新的 8 类任务重新识别 ${migratedTypes} 条日程`); }, 1600);
+      }
+      if (loadedMine) {
+        setTimeout(() => { if (window.XY.dialogs) XY.dialogs.toast(`已载入你的 ${loadedMine} 条日程`); }, 750);
+      }
+      if (loadedCourses) {
+        setTimeout(() => { if (window.XY.dialogs) XY.dialogs.toast(`已把你的 ${loadedCourses} 门课程加入课表`); }, 1200);
+      }
+      if (loadedMine || loadedCourses) {
+        setTimeout(() => {
+          if (window.XY.dialogs) XY.dialogs.toast("提示：右键单击或长按空白处新建任务；单击任务快速改，双击详细编辑");
+        }, 3400);
+      }
+
+      if (boot) {
+        requestAnimationFrame(() => boot.classList.add("is-gone"));
+        setTimeout(() => boot && boot.remove(), 500);
+      }
+
+      setInterval(() => {
+        XY.calendar.updateNow(viewRoot);
+        if (U.todayStr() !== app.todayKey) {
+          app.todayKey = U.todayStr();
+          app.refresh();
+        }
+      }, 30000);
+      app.todayKey = U.todayStr();
+
+      if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      }
+    } catch (err) {
+      console.error(err);
+      if (boot) {
+        boot.innerHTML = `<div style="max-width:460px;padding:24px;text-align:center;line-height:1.8">
+          <div style="font-size:15px;font-weight:700;color:#f4f0e6;margin-bottom:8px">计划桌没能打开</div>
+          <div style="font-size:11px;color:rgba(244,240,230,.6)">${E(err.message || String(err))}</div>
+          <div style="font-size:10px;color:rgba(244,240,230,.4);margin-top:14px">请使用「启动小阳计划桌.bat」打开，或刷新页面重试。</div>
+        </div>`;
+      }
+    }
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();

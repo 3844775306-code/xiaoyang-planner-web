@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="小阳计划桌">
+  <rect width="512" height="512" rx="116" fill="#1F342C"/>
+  <circle cx="256" cy="242" r="72" fill="#E7A23B"/>
+  <g stroke="#E7A23B" stroke-width="20" stroke-linecap="round">
+    <path d="M256 112v-38"/>
+    <path d="M256 410v38"/>
+    <path d="M70 242H32"/>
+    <path d="M480 242h-38"/>
+    <path d="M146 132l-27-27"/>
+    <path d="M393 379l27 27"/>
+    <path d="M146 352l-27 27"/>
+    <path d="M393 105l27-27"/>
+  </g>
+  <path d="M104 420h304" stroke="#F4F0E6" stroke-opacity="0.28" stroke-width="12" stroke-linecap="round"/>
+</svg>
