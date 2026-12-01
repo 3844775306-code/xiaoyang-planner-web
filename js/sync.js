@@ -131,6 +131,8 @@
     incoming.settings.syncRev = Number(remote.rev) || 0;
     incoming.settings.syncDirty = false;
     incoming.settings.syncLastAt = remote.savedAt || new Date().toISOString();
+    incoming.settings.view = local.view;
+    incoming.settings.anchor = local.anchor;
     XY.store.state = incoming;
     XY.store.save({ sync: false });
     if (remote.images && typeof remote.images === "object") {

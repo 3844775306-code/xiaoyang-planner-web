@@ -233,6 +233,9 @@
       incoming.settings.supabaseLastError = "";
       incoming.settings.supabaseConflict = false;
       incoming.settings.cloudDirty = false;
+      // 视图/日期是设备本地状态，不跨端强制跳转。
+      incoming.settings.view = local.view;
+      incoming.settings.anchor = local.anchor;
       XY.store.state = incoming;
       XY.store.save({ sync: false });
       if (window.APP) {

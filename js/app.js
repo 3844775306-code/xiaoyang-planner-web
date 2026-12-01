@@ -24,12 +24,20 @@
   let draft = null;
   let suppressDraftClearUntil = 0;
 
+  function applyDisplaySettings() {
+    const s = XY.store.state && XY.store.state.settings;
+    if (!s) return;
+    document.body.dataset.font = s.fontFamily || "default";
+    document.body.dataset.eventSize = s.eventFontSize || "normal";
+  }
+
   const app = {
     view: "week",
     anchor: U.today(),
 
     refresh() {
       if (!XY.store.state) return;
+      applyDisplaySettings();
       app.range = M.viewRange(app.view, app.anchor);
       const ctx = {
         state: XY.store.state,
@@ -422,36 +430,80 @@
 
   let touchDraftStart = null;
   let longPressTimer = 0;
-  let weekSwipe = null;
+  let viewSwipe = null;
+  let lastTap = { time: 0, id: "" };
 
   viewRoot.addEventListener("touchstart", (e) => {
-    if (app.view !== "week" || e.touches.length !== 1) return;
+    if (e.touches.length !== 1) return;
+    if (e.target.closest(".quick-edit, .modal-layer, .drawer")) return;
     const cal = document.querySelector(".cal");
-    if (!cal) return;
-    weekSwipe = {
+    viewSwipe = {
       x: e.touches[0].clientX,
       y: e.touches[0].clientY,
-      left: cal.scrollLeft,
+      time: Date.now(),
+      view: app.view,
+      left: cal ? cal.scrollLeft : 0,
       cal,
       horizontal: null,
+      moved: false,
     };
   }, { passive: true });
 
   viewRoot.addEventListener("touchmove", (e) => {
-    if (!weekSwipe || e.touches.length !== 1) return;
-    const dx = e.touches[0].clientX - weekSwipe.x;
-    const dy = e.touches[0].clientY - weekSwipe.y;
-    if (weekSwipe.horizontal === null && (Math.abs(dx) > 7 || Math.abs(dy) > 7)) {
-      weekSwipe.horizontal = Math.abs(dx) > Math.abs(dy) * 1.15;
+    if (!viewSwipe || e.touches.length !== 1) return;
+    const dx = e.touches[0].clientX - viewSwipe.x;
+    const dy = e.touches[0].clientY - viewSwipe.y;
+    if (viewSwipe.horizontal === null && (Math.abs(dx) > 7 || Math.abs(dy) > 7)) {
+      viewSwipe.horizontal = Math.abs(dx) > Math.abs(dy) * 1.15;
     }
-    if (weekSwipe.horizontal) {
-      if (e.cancelable) e.preventDefault();
-      weekSwipe.cal.scrollLeft = weekSwipe.left - dx;
+    if (Math.abs(dx) > 10 || Math.abs(dy) > 10) viewSwipe.moved = true;
+    if (!viewSwipe.horizontal) return;
+    if (e.cancelable) e.preventDefault();
+    // 周视图保留可横向滚动看完整 7 天；三日/日/月视图整页翻页。
+    if (viewSwipe.view === "week" && viewSwipe.cal) {
+      viewSwipe.cal.scrollLeft = viewSwipe.left - dx;
     }
   }, { passive: false });
 
-  viewRoot.addEventListener("touchend", () => { weekSwipe = null; }, { passive: true });
-  viewRoot.addEventListener("touchcancel", () => { weekSwipe = null; }, { passive: true });
+  viewRoot.addEventListener("touchend", (e) => {
+    const swipe = viewSwipe;
+    viewSwipe = null;
+    if (!swipe) return;
+    const touch = e.changedTouches && e.changedTouches[0];
+    const dx = touch ? touch.clientX - swipe.x : 0;
+    const dy = touch ? touch.clientY - swipe.y : 0;
+    const duration = Date.now() - swipe.time;
+    const horizontal = swipe.horizontal && Math.abs(dx) > Math.abs(dy);
+    if (horizontal && swipe.moved) {
+      const distance = Math.abs(dx);
+      const threshold = swipe.view === "week" ? 64 : 42;
+      const fastEnough = duration < 500;
+      if (distance > threshold && fastEnough) {
+        suppressClick = true;
+        setTimeout(() => { suppressClick = false; }, 220);
+        app.shift(dx < 0 ? 1 : -1);
+        return;
+      }
+    }
+    if (!swipe.moved) {
+      const ev = e.target.closest(".event, .m-chip");
+      if (ev && !e.target.closest(".event-sub, .event-tools, .resize-handle")) {
+        const id = ev.getAttribute("data-id");
+        const now = Date.now();
+        if (now - lastTap.time < 340 && lastTap.id === id) {
+          suppressClick = true;
+          setTimeout(() => { suppressClick = false; }, 220);
+          lastTap = { time: 0, id: "" };
+          XY.dialogs.closeQuickTask();
+          XY.editor.open({ taskId: id });
+          return;
+        }
+        lastTap = { time: now, id };
+      }
+    }
+  }, { passive: true });
+
+  viewRoot.addEventListener("touchcancel", () => { viewSwipe = null; }, { passive: true });
 
   function cancelLongPress() {
     if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = 0; }
@@ -511,7 +563,7 @@
   function beginDrag(e, ev) {
     const task = XY.store.taskById(ev.getAttribute("data-id"));
     if (!task) return;
-    if (e.pointerType === "touch" || (e.pointerType === "mouse" && e.button !== 0)) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
     const col = ev.closest(".day-col");
     if (!col) return;
     const rect = col.getBoundingClientRect();
@@ -600,7 +652,7 @@
   function beginResize(e, ev) {
     const task = XY.store.taskById(ev.getAttribute("data-id"));
     if (!task) return;
-    if (e.pointerType === "touch" || (e.pointerType === "mouse" && e.button !== 0)) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
     const col = ev.closest(".day-col");
     if (!col) return;
     const rect = col.getBoundingClientRect();
@@ -818,13 +870,11 @@
         state.types.some((t) => ["homework", "study", "sport", "life", "interest", "other"].includes(t.id));
       let migratedTypes = 0;
       if (needsTypeMigration) migratedTypes = XY.store.migrateTaskTypes();
-      if (window.matchMedia && window.matchMedia("(max-width: 600px)").matches) {
-        // 手机上默认日视图，避免周视图在 390px 宽度里横向溢出。
-        state.settings.view = "day";
-        state.settings.anchor = U.todayStr();
-        XY.store.save({ sync: false });
-      }
-      app.view = state.settings.view;
+      // 每台设备有自己的默认视图：手机三日，iPad / 电脑周视图。
+      const defaultView = window.matchMedia && window.matchMedia("(max-width: 600px)").matches ? "3day" : "week";
+      state.settings.view = defaultView;
+      XY.store.save({ sync: false });
+      app.view = defaultView;
       app.anchor = U.parseYMD(state.settings.anchor) || U.today();
       app.refresh();
       if (!STATIC_HOST && XY.sync) XY.sync.init();

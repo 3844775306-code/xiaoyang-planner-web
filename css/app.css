@@ -39,12 +39,49 @@ html, body {
 }
 
 body {
+  --event-title-size: 12px;
+  --event-week-title-size: 10.5px;
+  --event-meta-size: 9px;
+  --event-detail-size: 9px;
+  --diary-text-size: 10px;
+  --diary-week-text-size: 8.5px;
   font-family: var(--font-sans);
   font-size: 14px;
   color: var(--ink);
   background: var(--desk-deep);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+body[data-font="song"] { --font-sans: "Songti SC", "SimSun", "Noto Serif SC", serif; }
+body[data-font="kai"] { --font-sans: "Kaiti SC", "KaiTi", "STKaiti", serif; }
+body[data-font="mono"] { --font-sans: "Cascadia Mono", "Consolas", "SFMono-Regular", monospace; }
+
+body[data-event-size="small"] {
+  --event-title-size: 10.5px;
+  --event-week-title-size: 9.5px;
+  --event-meta-size: 8px;
+  --event-detail-size: 8px;
+  --diary-text-size: 9px;
+  --diary-week-text-size: 8px;
+}
+
+body[data-event-size="large"] {
+  --event-title-size: 14px;
+  --event-week-title-size: 12px;
+  --event-meta-size: 10.5px;
+  --event-detail-size: 10.5px;
+  --diary-text-size: 11.5px;
+  --diary-week-text-size: 10px;
+}
+
+body[data-event-size="xlarge"] {
+  --event-title-size: 16px;
+  --event-week-title-size: 13.5px;
+  --event-meta-size: 11.5px;
+  --event-detail-size: 11.5px;
+  --diary-text-size: 13px;
+  --diary-week-text-size: 11.5px;
 }
 
 button, input, textarea, select {
@@ -1372,7 +1409,7 @@ svg { display: block; }
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  font-size: 10px;
+  font-size: var(--diary-text-size);
   line-height: 1.65;
   color: var(--ink-2);
   white-space: pre-wrap;
@@ -1394,7 +1431,7 @@ svg { display: block; }
 
 .cal[data-view="week"] .diary-block { padding: 4px 5px; }
 .cal[data-view="week"] .diary-label { font-size: 7px; }
-.cal[data-view="week"] .diary-text { font-size: 8.5px; line-height: 1.55; }
+.cal[data-view="week"] .diary-text { font-size: var(--diary-week-text-size); line-height: 1.55; }
 .cal[data-view="week"] .diary-feeling { font-size: 7.5px; padding: 0 3px; }
 
 /* events */
@@ -1438,7 +1475,10 @@ svg { display: block; }
 .event.is-once:active { cursor: grabbing; }
 
 .event .event-title,
-.event .event-meta { cursor: grab; }
+.event .event-meta { cursor: grab; touch-action: none; }
+
+.event .event-grip,
+.event .resize-handle { touch-action: none; }
 
 .event .event-detail { cursor: default; }
 
@@ -1518,7 +1558,7 @@ body.is-dragging .event { cursor: grabbing !important; }
   padding-right: 2px;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  font-size: 12px;
+  font-size: var(--event-title-size);
   font-weight: 700;
   line-height: 1.35;
   letter-spacing: 0.005em;
@@ -1528,7 +1568,7 @@ body.is-dragging .event { cursor: grabbing !important; }
 .event:hover .event-title,
 .event:focus-within .event-title,
 .event.is-done .event-title {
-  padding-right: 36px;
+  padding-right: 22px;
 }
 
 .event-meta {
@@ -1539,7 +1579,7 @@ body.is-dragging .event { cursor: grabbing !important; }
   overflow: hidden;
   margin-top: 1px;
   font-family: var(--font-mono);
-  font-size: 9px;
+  font-size: var(--event-meta-size);
   line-height: 1.35;
   color: color-mix(in srgb, var(--c) 55%, var(--ink));
   white-space: nowrap;
@@ -1570,7 +1610,7 @@ body.is-dragging .event { cursor: grabbing !important; }
   align-items: center;
   gap: 3px;
   overflow: hidden;
-  font-size: 9px;
+  font-size: var(--event-detail-size);
   line-height: 1.4;
   color: var(--ink-2);
   white-space: nowrap;
@@ -1582,7 +1622,7 @@ body.is-dragging .event { cursor: grabbing !important; }
 .event-note {
   display: block;
   margin-top: 1px;
-  font-size: 9px;
+  font-size: var(--event-detail-size);
   line-height: 1.5;
   color: var(--ink-3);
   white-space: pre-wrap;
@@ -1604,7 +1644,7 @@ body.is-dragging .event { cursor: grabbing !important; }
   gap: 4px;
   width: 100%;
   padding: 1px 0;
-  font-size: 8.8px;
+  font-size: var(--event-detail-size);
   line-height: 1.35;
   color: var(--ink-2);
   text-align: left;
@@ -1686,7 +1726,7 @@ body.is-dragging .event { cursor: grabbing !important; }
 .cal[data-view="3day"] .event { padding-right: 7px; }
 
 .cal[data-view="week"] .event-title {
-  font-size: 10.5px;
+  font-size: var(--event-week-title-size);
   padding-right: 2px;
 }
 
@@ -1699,7 +1739,7 @@ body.is-dragging .event { cursor: grabbing !important; }
 .cal[data-view="week"] .event-meta { font-size: 8.2px; gap: 3px; }
 .cal[data-view="week"] .event-loc,
 .cal[data-view="week"] .event-note,
-.cal[data-view="week"] .event-sub { font-size: 8px; }
+.cal[data-view="week"] .event-sub { font-size: calc(var(--event-detail-size) - 1px); }
 .cal[data-view="week"] .event-badge { font-size: 7px; padding: 0 2px; }
 
 .cal[data-view="month"] .event { display: none; }
@@ -2050,6 +2090,37 @@ body.is-dragging .event { cursor: grabbing !important; }
 }
 
 .quick-title:focus { outline: none; border-color: var(--sun-deep); }
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.settings-row select.input {
+  width: auto;
+  min-width: 96px;
+  padding: 6px 8px;
+}
+
+.quick-done-row { display: flex; }
+
+.quick-done {
+  padding: 5px 9px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--leaf);
+  background: rgba(78, 138, 92, 0.08);
+  border: 1px solid rgba(78, 138, 92, 0.28);
+  border-radius: 6px;
+}
+
+.quick-done.is-done {
+  color: #fff;
+  background: var(--leaf);
+  border-color: var(--leaf);
+}
 
 .quick-row {
   display: flex;
@@ -3518,10 +3589,10 @@ body.is-static-host [data-local-only] { display: none; }
   /* 只有周 / 三日视图需要横向滑动；日视图必须正好铺满手机宽度 */
   .cal[data-view="week"] .cal-inner,
   .cal[data-view="week"] .cal-scroll,
-  .cal[data-view="week"] .cal-head,
+  .cal[data-view="week"] .cal-head { min-width: 560px; }
   .cal[data-view="3day"] .cal-inner,
   .cal[data-view="3day"] .cal-scroll,
-  .cal[data-view="3day"] .cal-head { min-width: 560px; }
+  .cal[data-view="3day"] .cal-head { min-width: 0; width: 100%; }
 }
 
 @media (max-width: 700px) {
@@ -3556,7 +3627,9 @@ body.is-static-host [data-local-only] { display: none; }
   .mobile-week-nav .icon-btn { width: 26px; height: 26px; }
   .cal, .cal-scroll { touch-action: pan-x pan-y; }
   .cal[data-view="week"] .time-col,
-  .cal[data-view="week"] .cal-head-gutter {
+  .cal[data-view="week"] .cal-head-gutter,
+  .cal[data-view="3day"] .time-col,
+  .cal[data-view="3day"] .cal-head-gutter {
     position: sticky;
     left: 0;
     z-index: 8;

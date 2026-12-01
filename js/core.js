@@ -517,6 +517,8 @@
           supabaseLastError: "",
           supabaseConflict: false,
           cloudDirty: true,
+          fontFamily: "default",
+          eventFontSize: "normal",
         },
       };
     },
@@ -561,6 +563,8 @@
       state.settings.supabaseLastError = typeof state.settings.supabaseLastError === "string" ? state.settings.supabaseLastError : "";
       state.settings.supabaseConflict = state.settings.supabaseConflict === true;
       state.settings.cloudDirty = state.settings.cloudDirty !== false;
+      state.settings.fontFamily = ["default", "song", "kai", "mono"].includes(state.settings.fontFamily) ? state.settings.fontFamily : "default";
+      state.settings.eventFontSize = ["small", "normal", "large", "xlarge"].includes(state.settings.eventFontSize) ? state.settings.eventFontSize : "normal";
       state.settings.semesterWeeks = clamp(parseInt(state.settings.semesterWeeks, 10) || 20, 1, 60);
       if (!parseYMD(state.settings.semesterStart)) state.settings.semesterStart = defaultSemesterStart(today());
       if (!parseYMD(state.settings.anchor)) state.settings.anchor = todayStr();

@@ -90,7 +90,6 @@
     return `<div class="event ${task.mode === "once" ? "is-once" : ""} ${occ.done ? "is-done" : ""} ${short ? "is-short" : ""} ${detail ? "has-detail" : ""}" style="${style}" data-act="event" data-id="${E(task.id)}" data-date="${occ.date}" data-start="${occ.startMin}" data-end="${occ.endMin}" title="${E(label)}" role="button" tabindex="0" aria-label="${E(label)}">
       <div class="event-tools">
         <span class="event-grip" data-grip="1" title="${task.mode === "once" ? "拖动任务改时间" : "拖动只调整这一次的时间"}">${icon("grip")}</span>
-        <button class="done-btn" data-act="toggle-done" data-id="${E(task.id)}" data-date="${occ.date}" aria-label="${occ.done ? "标记为未完成" : "标记为已完成"}" title="${occ.done ? "标记为未完成" : "标记为已完成"}">${icon("check")}</button>
       </div>
       <span class="event-title">${title}</span>
       <span class="event-meta"><span>${timeText}</span>${task.mode === "long" ? `<span class="event-badge" title="长期坚持任务">${icon("repeat")}长期</span>` : ""}${subtasks.length ? `<span class="event-badge" title="子任务进度">${subDone}/${subtasks.length}</span>` : ""}${images.length ? `<span class="event-badge" title="含 ${images.length} 张图片">${icon("image")}${images.length > 1 ? images.length : ""}</span>` : ""}${occ.satisfaction ? `<span class="event-badge is-feel" title="任务满意度：${E(occ.satisfaction)}">${E(occ.satisfaction.slice(0, 2))}</span>` : ""}</span>

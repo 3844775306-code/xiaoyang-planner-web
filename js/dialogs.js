@@ -255,6 +255,27 @@
         </section>
 
         <section class="settings-section">
+          <h3 class="section-title">${icon("note")}显示</h3>
+          <div class="settings-row">
+            <label class="field-label" for="fontFamily">字体</label>
+            <select class="input" id="fontFamily">
+              <option value="default" ${state.settings.fontFamily === "default" ? "selected" : ""}>系统默认</option>
+              <option value="song" ${state.settings.fontFamily === "song" ? "selected" : ""}>宋体</option>
+              <option value="kai" ${state.settings.fontFamily === "kai" ? "selected" : ""}>楷体</option>
+              <option value="mono" ${state.settings.fontFamily === "mono" ? "selected" : ""}>等宽</option>
+            </select>
+            <label class="field-label" for="eventFontSize" style="margin-left:8px">任务文字</label>
+            <select class="input" id="eventFontSize">
+              <option value="small" ${state.settings.eventFontSize === "small" ? "selected" : ""}>小</option>
+              <option value="normal" ${state.settings.eventFontSize === "normal" ? "selected" : ""}>标准</option>
+              <option value="large" ${state.settings.eventFontSize === "large" ? "selected" : ""}>大</option>
+              <option value="xlarge" ${state.settings.eventFontSize === "xlarge" ? "selected" : ""}>特大</option>
+            </select>
+          </div>
+          <p class="section-note">只调整任务块 / 日记文字的字号和全站字体，不改变日历结构。</p>
+        </section>
+
+        <section class="settings-section">
           <h3 class="section-title">${icon("spark")}任务类型</h3>
           <p class="section-note">任务块的颜色由类型决定。改颜色或名称会立即作用到所有同类任务；删除类型时，任务会移到“成长”。</p>
           <div class="type-list">${typeRows}</div>
@@ -361,6 +382,18 @@
         const n = U.clamp(parseInt(target.value, 10) || 20, 1, 60);
         state.settings.semesterWeeks = n;
         target.value = n;
+        XY.store.save();
+        if (window.APP) APP.refresh();
+        return;
+      }
+      if (target.id === "fontFamily") {
+        state.settings.fontFamily = target.value;
+        XY.store.save();
+        if (window.APP) APP.refresh();
+        return;
+      }
+      if (target.id === "eventFontSize") {
+        state.settings.eventFontSize = target.value;
         XY.store.save();
         if (window.APP) APP.refresh();
         return;
@@ -902,9 +935,11 @@
       const endAt = new Date(endDateObj.getFullYear(), endDateObj.getMonth(), endDateObj.getDate(), Math.floor(U.hmToMin(end) / 60), U.hmToMin(end) % 60);
       showFeeling = endAt.getTime() <= Date.now() || XY.model.isDone(task, date);
     }
+    let isDone = XY.model.isDone(task, date);
     let layer = document.createElement("div");
     layer.className = "quick-edit";
     layer.setAttribute("role", "dialog");
+    layer.setAttribute("tabindex", "-1");
     layer.setAttribute("aria-label", "快速修改任务");
     layer.innerHTML = `<div class="quick-head">
         <div>
@@ -915,6 +950,9 @@
       </div>
       <div class="quick-body">
         <input id="quickTitle" class="quick-title" value="${E(titleValue)}" maxlength="80" autocomplete="off" aria-label="任务名称">
+        <div class="quick-done-row">
+          <button type="button" class="quick-done ${isDone ? "is-done" : ""}" data-quick-done>${isDone ? "✓ 已完成" : "标记完成"}</button>
+        </div>
         <div class="quick-row">
           <label for="quickStart">开始</label>
           <input type="time" id="quickStart" step="300" value="${E(start)}">
@@ -1130,6 +1168,17 @@
     layer.addEventListener("click", (e) => {
       if (e.target.closest("[data-quick-close]")) { closeQuickTask(); return; }
       if (e.target.closest("[data-quick-save]")) { save(); return; }
+      if (e.target.closest("[data-quick-done]")) {
+        XY.store.toggleDone(task.id, date);
+        isDone = XY.model.isDone(task, date);
+        const doneBtn = layer.querySelector("[data-quick-done]");
+        if (doneBtn) {
+          doneBtn.classList.toggle("is-done", isDone);
+          doneBtn.textContent = isDone ? "✓ 已完成" : "标记完成";
+        }
+        if (window.APP) APP.refresh();
+        return;
+      }
       if (e.target.closest("[data-quick-detail]")) {
         closeQuickTask();
         XY.editor.open({ taskId: task.id });
@@ -1197,8 +1246,8 @@
     position();
     requestAnimationFrame(position);
     setTimeout(() => {
-      const title = layer.querySelector("#quickTitle");
-      if (title) { title.focus(); title.select(); }
+      // 打开时只聚焦容器，不自动进入标题编辑；用户自己点要改的字段。
+      if (layer.isConnected) layer.focus({ preventScroll: true });
     }, 80);
   }
 
