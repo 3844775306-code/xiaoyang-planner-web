@@ -267,28 +267,6 @@
         </section>
 
         <section class="settings-section" data-local-only>
-          <h3 class="section-title">${icon("repeat")}多端同步</h3>
-          <p class="section-note">手机 / iPad 和这台电脑连同一个 Wi-Fi，用同一个房间码就能共享任务。数据保存在这台电脑的 <code>data/sync</code> 目录。</p>
-          <div class="sync-toggles">
-            <label class="switch-row"><input type="checkbox" id="syncEnabled" ${state.settings.syncEnabled ? "checked" : ""}><span>开启多端同步</span></label>
-            <label class="switch-row"><input type="checkbox" id="syncAuto" ${state.settings.syncAuto ? "checked" : ""}><span>自动同步</span></label>
-          </div>
-          <div class="sync-room-row">
-            <label class="field-label" for="syncRoom">房间码</label>
-            <input class="input" id="syncRoom" value="${E(state.settings.syncRoom || "xiaoyang")}" maxlength="40" autocomplete="off" spellcheck="false" aria-label="同步房间码">
-            <button class="btn" data-act="sync-save-room">保存</button>
-          </div>
-          <div class="sync-status" id="syncStatus">${syncStatusHTML()}</div>
-          <div class="data-actions">
-            <button class="btn btn-primary" data-act="sync-now">${icon("repeat")}立即同步</button>
-            <button class="btn" data-act="sync-pull">${icon("download")}从云端拉取</button>
-            <button class="btn" data-act="sync-push">${icon("upload")}上传本机</button>
-          </div>
-          <p class="section-note sync-net">手机 / iPad 打开：<code id="syncNet">${E(location.origin)}</code> <button class="link-btn" data-act="copy-sync-url">复制</button></p>
-          <p class="section-note">第一次用：打开同步 → 手机用上面的地址打开页面 → 在手机设置里填同一个房间码 → 点“立即同步”。如果打不开，请允许 Node.js 通过 Windows 防火墙。</p>
-        </section>
-
-        <section class="settings-section" data-local-only>
           <h3 class="section-title">${icon("note")}WPS 日记本（导入）</h3>
           <p class="section-note">从 WPS 企业云盘里的「小阳日记本.xlsx」读取日记，填入 App 每天 1:00–6:00 的日记板。<b>只读，不会修改或上传你的表格。</b></p>
           <div class="sync-toggles">
@@ -348,28 +326,6 @@
           <p class="section-note">局域网 HTTP 地址通常只能添加书签，不能离线安装；要在手机上获得完整 PWA 安装和离线能力，需要 HTTPS 地址。</p>
         </section>
 
-        <section class="settings-section">
-          <h3 class="section-title">${icon("clock")}快捷键</h3>
-          <div class="shortcut-list">
-            <div class="shortcut-row"><span>切换日 / 三日 / 周 / 月</span><span><kbd class="kbd">1</kbd> <kbd class="kbd">2</kbd> <kbd class="kbd">3</kbd> <kbd class="kbd">4</kbd></span></div>
-            <div class="shortcut-row"><span>日 / 周 / 月</span><span><kbd class="kbd">D</kbd> <kbd class="kbd">W</kbd> <kbd class="kbd">M</kbd></span></div>
-            <div class="shortcut-row"><span>回到今天</span><span><kbd class="kbd">T</kbd> <kbd class="kbd">Home</kbd></span></div>
-            <div class="shortcut-row"><span>上 / 下一段</span><span><kbd class="kbd">←</kbd> <kbd class="kbd">→</kbd></span></div>
-            <div class="shortcut-row"><span>新建单次 / 长期</span><span><kbd class="kbd">N</kbd> <kbd class="kbd">L</kbd></span></div>
-            <div class="shortcut-row"><span>设置 / 导入 / 纪念日</span><span><kbd class="kbd">S</kbd> <kbd class="kbd">I</kbd> <kbd class="kbd">A</kbd></span></div>
-            <div class="shortcut-row"><span>今天日记</span><kbd class="kbd">J</kbd></div>
-            <div class="shortcut-row"><span>跳到日期</span><kbd class="kbd">G</kbd></div>
-            <div class="shortcut-row"><span>时间轴翻页</span><span><kbd class="kbd">PgUp</kbd> <kbd class="kbd">PgDn</kbd></span></div>
-            <div class="shortcut-row"><span>保存快速修改</span><kbd class="kbd">Enter</kbd></div>
-            <div class="shortcut-row"><span>保存详细编辑</span><span><kbd class="kbd">Ctrl</kbd> + <kbd class="kbd">↵</kbd></span></div>
-            <div class="shortcut-row"><span>关闭 / 帮助</span><span><kbd class="kbd">Esc</kbd> <kbd class="kbd">?</kbd></span></div>
-          </div>
-        </section>
-
-        <section class="settings-section">
-          <h3 class="section-title">${icon("note")}关于</h3>
-          <p class="section-note">小阳计划桌 v1.0 · 本地优先的时间计划桌。把一学期铺进每一周，也允许留白。</p>
-        </section>
       </div>`;
     }
 
