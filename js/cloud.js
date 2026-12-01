@@ -391,6 +391,9 @@
         settings().supabaseEnabled = true;
         XY.store.save({ sync: false });
       }
+      if (space()) {
+        try { localStorage.setItem("xy-cloud-space", space()); } catch (err) { /* 忽略 */ }
+      }
       const match = /(?:^|[#&])space=([^&]+)/.exec(location.hash || "");
       if (match) {
         const value = decodeURIComponent(match[1]);
