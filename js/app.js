@@ -422,6 +422,36 @@
 
   let touchDraftStart = null;
   let longPressTimer = 0;
+  let weekSwipe = null;
+
+  viewRoot.addEventListener("touchstart", (e) => {
+    if (app.view !== "week" || e.touches.length !== 1) return;
+    const cal = document.querySelector(".cal");
+    if (!cal) return;
+    weekSwipe = {
+      x: e.touches[0].clientX,
+      y: e.touches[0].clientY,
+      left: cal.scrollLeft,
+      cal,
+      horizontal: null,
+    };
+  }, { passive: true });
+
+  viewRoot.addEventListener("touchmove", (e) => {
+    if (!weekSwipe || e.touches.length !== 1) return;
+    const dx = e.touches[0].clientX - weekSwipe.x;
+    const dy = e.touches[0].clientY - weekSwipe.y;
+    if (weekSwipe.horizontal === null && (Math.abs(dx) > 7 || Math.abs(dy) > 7)) {
+      weekSwipe.horizontal = Math.abs(dx) > Math.abs(dy) * 1.15;
+    }
+    if (weekSwipe.horizontal) {
+      if (e.cancelable) e.preventDefault();
+      weekSwipe.cal.scrollLeft = weekSwipe.left - dx;
+    }
+  }, { passive: false });
+
+  viewRoot.addEventListener("touchend", () => { weekSwipe = null; }, { passive: true });
+  viewRoot.addEventListener("touchcancel", () => { weekSwipe = null; }, { passive: true });
 
   function cancelLongPress() {
     if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = 0; }

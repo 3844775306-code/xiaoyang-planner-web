@@ -166,6 +166,7 @@
     const st = XY.cloud.status();
     if (!st.space) return "还没有设置空间码";
     const last = st.lastAt ? new Date(st.lastAt).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "还没同步过";
+    if (st.error) return `⚠ ${st.error}`;
     return `${st.busy ? "同步中… · " : ""}${st.enabled ? "自动同步已开" : "自动同步已关"} · 云端第 ${st.rev} 版 · ${st.dirty ? "本机有改动" : "已同步"} · ${last}`;
   }
 
@@ -320,6 +321,7 @@
         <section class="settings-section">
           <h3 class="section-title">${icon("spark")}Supabase 云同步（手机 / iPad / 网页）</h3>
           <p class="section-note">仿照 clash-royale 的 <code>cr_data(key,value)</code>：状态先按空间码 AES-GCM 加密，再写入 Supabase。电脑、手机、iPad 填同一个空间码即可共用。空间码相当于密码，不要发给别人。</p>
+          <p class="section-note">同步范围：任务、子任务、长期任务的单次修改、类型、纪念日、日记、学期开始日期/周数、类型筛选。图片仍只在本机。</p>
           <div class="sync-toggles">
             <label class="switch-row"><input type="checkbox" id="cloudEnabled" ${state.settings.supabaseEnabled ? "checked" : ""}><span>开启 Supabase 云同步</span></label>
           </div>

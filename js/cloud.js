@@ -212,6 +212,8 @@
     if (!res.ok) throw new Error(text || "上传 Supabase 失败");
     settings().supabaseRev = value.rev;
     settings().supabaseLastAt = value.updatedAt;
+    settings().supabaseLastError = "";
+    settings().supabaseConflict = false;
     settings().cloudDirty = false;
     XY.store.save({ sync: false });
     notify();
@@ -228,6 +230,8 @@
       incoming.settings.supabaseSpace = local.supabaseSpace;
       incoming.settings.supabaseLastAt = remote.updatedAt || new Date().toISOString();
       incoming.settings.supabaseRev = Number(remote.rev) || 0;
+      incoming.settings.supabaseLastError = "";
+      incoming.settings.supabaseConflict = false;
       incoming.settings.cloudDirty = false;
       XY.store.state = incoming;
       XY.store.save({ sync: false });
@@ -246,11 +250,19 @@
 
   async function resolveConflict(remote, auto) {
     if (auto) {
-      XY.dialogs.toast("Supabase 云端和本机都有改动；自动同步已暂停，请到设置里选择", {
+      settings().supabaseConflict = true;
+      settings().supabaseLastError = "云端和本机都有改动，等待你选择保留哪边";
+      XY.store.save({ sync: false });
+      notify();
+      XY.dialogs.toast("Supabase 云端和本机都有改动；请到设置里选择保留哪边", {
         action: { label: "去同步", onClick: () => XY.dialogs.openSettings() },
       });
       return { conflict: true };
     }
+    settings().supabaseConflict = false;
+    settings().supabaseLastError = "";
+    XY.store.save({ sync: false });
+    notify();
     const pull = await XY.dialogs.confirm({
       title: "云端和本机都有改动",
       message: `云端更新于 ${remote.updatedAt || "未知时间"}。<br>“使用云端”会覆盖本机；取消后可以再选择上传本机。`,
@@ -277,6 +289,12 @@
       if (!auto) XY.dialogs.toast("空间码至少 8 位，只能使用字母、数字、. _ -");
       return { invalid: true };
     }
+    if (auto && settings().supabaseConflict) return { conflict: true };
+    if (!auto) {
+      settings().supabaseConflict = false;
+      settings().supabaseLastError = "";
+      XY.store.save({ sync: false });
+    }
     busy = true;
     notify();
     try {
@@ -295,6 +313,8 @@
       if (!auto) XY.dialogs.toast("Supabase 云端已是最新");
       return { upToDate: true };
     } catch (err) {
+      settings().supabaseLastError = err.message || String(err);
+      XY.store.save({ sync: false });
       if (!auto) XY.dialogs.toast("Supabase 同步失败：" + (err.message || err));
       return { error: err.message || String(err) };
     } finally {
@@ -351,7 +371,7 @@
       pushTimer = 0;
       if (document.hidden) return;
       syncNow({ auto: true });
-    }, 2800);
+    }, 1200);
   }
 
   function startPolling() {
@@ -390,6 +410,8 @@
     settings().supabaseSpace = next;
     settings().supabaseLastAt = "";
     settings().supabaseRev = 0;
+    settings().supabaseLastError = "";
+    settings().supabaseConflict = false;
     settings().cloudDirty = true;
     keyCache = null;
     keySpace = "";
@@ -421,6 +443,8 @@
         rev: Number(s.supabaseRev) || 0,
         lastAt: s.supabaseLastAt || "",
         dirty: !!s.cloudDirty,
+        error: s.supabaseLastError || "",
+        conflict: !!s.supabaseConflict,
         busy,
       };
     },

@@ -514,6 +514,8 @@
           supabaseSpace: "",
           supabaseLastAt: "",
           supabaseRev: 0,
+          supabaseLastError: "",
+          supabaseConflict: false,
           cloudDirty: true,
         },
       };
@@ -556,6 +558,8 @@
       state.settings.supabaseSpace = typeof state.settings.supabaseSpace === "string" ? state.settings.supabaseSpace : "";
       state.settings.supabaseLastAt = typeof state.settings.supabaseLastAt === "string" ? state.settings.supabaseLastAt : "";
       state.settings.supabaseRev = Math.max(0, parseInt(state.settings.supabaseRev, 10) || 0);
+      state.settings.supabaseLastError = typeof state.settings.supabaseLastError === "string" ? state.settings.supabaseLastError : "";
+      state.settings.supabaseConflict = state.settings.supabaseConflict === true;
       state.settings.cloudDirty = state.settings.cloudDirty !== false;
       state.settings.semesterWeeks = clamp(parseInt(state.settings.semesterWeeks, 10) || 20, 1, 60);
       if (!parseYMD(state.settings.semesterStart)) state.settings.semesterStart = defaultSemesterStart(today());
