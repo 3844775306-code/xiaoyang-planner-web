@@ -1475,10 +1475,38 @@ svg { display: block; }
 .event.is-once:active { cursor: grabbing; }
 
 .event .event-title,
-.event .event-meta { cursor: grab; touch-action: none; }
+.event .event-meta { cursor: grab; touch-action: manipulation; }
 
-.event .event-grip,
-.event .resize-handle { touch-action: none; }
+.event .event-grip { touch-action: none; }
+
+.event.is-touch-drag .event-title,
+.event.is-touch-drag .event-meta,
+.event.is-touch-drag .resize-handle { touch-action: none; cursor: grabbing; }
+
+.event.is-touch-drag {
+  outline: 2px solid var(--sun);
+  outline-offset: -1px;
+  box-shadow: 0 0 0 3px rgba(231, 162, 59, 0.18), 0 10px 20px -12px rgba(20, 35, 29, 0.5);
+  z-index: 6;
+}
+
+.event.is-touch-drag .event-grip {
+  color: var(--sun-deep);
+  opacity: 1;
+}
+
+@keyframes viewEnterLeft {
+  from { opacity: 0.55; transform: translateX(-26px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes viewEnterRight {
+  from { opacity: 0.55; transform: translateX(26px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.view-enter-left { animation: viewEnterLeft 0.2s cubic-bezier(0.22, 0.8, 0.25, 1); }
+.view-enter-right { animation: viewEnterRight 0.2s cubic-bezier(0.22, 0.8, 0.25, 1); }
 
 .event .event-detail { cursor: default; }
 
@@ -1745,8 +1773,10 @@ body.is-dragging .event { cursor: grabbing !important; }
 .cal[data-view="month"] .event { display: none; }
 
 @media (hover: none) {
-  .event-tools { opacity: 1; pointer-events: auto; }
+  .event-tools { opacity: 1; pointer-events: auto; transform: scale(1.25); transform-origin: top right; }
+  .event-title { padding-right: 18px; }
   .resize-handle { opacity: 0.5; }
+  .event-grip { width: 18px; height: 18px; }
 }
 
 /* --------------------------------------------------------------------------
@@ -3630,10 +3660,11 @@ body.is-static-host [data-local-only] { display: none; }
   .cal[data-view="week"] .cal-head-gutter,
   .cal[data-view="3day"] .time-col,
   .cal[data-view="3day"] .cal-head-gutter {
-    position: sticky;
-    left: 0;
-    z-index: 8;
-    background: var(--paper);
+    position: relative;
+    z-index: 40;
+    background: var(--paper-2);
+    box-shadow: 7px 0 10px -10px rgba(20, 35, 29, 0.45);
+    will-change: transform;
   }
   .banner { align-items: flex-start; flex-wrap: wrap; }
   .banner-actions { width: 100%; justify-content: flex-end; }

@@ -31,12 +31,26 @@
     document.body.dataset.eventSize = s.eventFontSize || "normal";
   }
 
+  function bindTimeAxis() {
+    const cal = viewRoot.querySelector(".cal");
+    if (!cal) return;
+    const sync = () => {
+      const x = cal.scrollLeft;
+      cal.querySelectorAll(".time-col, .cal-head-gutter").forEach((el) => {
+        el.style.transform = `translateX(${x}px)`;
+      });
+    };
+    cal.addEventListener("scroll", sync, { passive: true });
+    sync();
+  }
+
   const app = {
     view: "week",
     anchor: U.today(),
 
     refresh() {
       if (!XY.store.state) return;
+      clearTouchDrag();
       applyDisplaySettings();
       app.range = M.viewRange(app.view, app.anchor);
       const ctx = {
@@ -49,6 +63,7 @@
       renderBanner(ctx);
       XY.calendar.renderRail(rail, ctx);
       XY.calendar.render(viewRoot, ctx);
+      bindTimeAxis();
       document.title = `${M.rangeTitle(app.view, app.anchor)} · 小阳计划桌`;
     },
 
@@ -79,6 +94,16 @@
       clearDraft();
       if (XY.dialogs) XY.dialogs.closeQuickTask();
       app.anchor = M.shiftAnchor(app.view, app.anchor, dir);
+      persistView();
+      app.refresh();
+    },
+
+    nudgeDays(days) {
+      if (!days) return;
+      clearDraft();
+      if (XY.dialogs) XY.dialogs.closeQuickTask();
+      const next = new Date(app.anchor.getFullYear(), app.anchor.getMonth(), app.anchor.getDate() + days);
+      app.anchor = next;
       persistView();
       app.refresh();
     },
@@ -432,6 +457,52 @@
   let longPressTimer = 0;
   let viewSwipe = null;
   let lastTap = { time: 0, id: "" };
+  let touchDragEvent = null;
+
+  function clearTouchDrag() {
+    if (!touchDragEvent) return;
+    touchDragEvent.classList.remove("is-touch-drag");
+    touchDragEvent = null;
+  }
+
+  function toggleTouchDrag(ev) {
+    if (touchDragEvent === ev) {
+      clearTouchDrag();
+      return;
+    }
+    clearTouchDrag();
+    touchDragEvent = ev;
+    ev.classList.add("is-touch-drag");
+    XY.dialogs.toast("拖动模式：上下拖动任务，拉下边缘改时长；点其他位置退出");
+  }
+
+  function animateViewEnter(dir) {
+    const el = viewRoot.querySelector(".cal, .month");
+    if (!el) return;
+    el.classList.remove("view-enter-left", "view-enter-right");
+    void el.offsetWidth;
+    el.classList.add(dir > 0 ? "view-enter-right" : "view-enter-left");
+    setTimeout(() => el.classList.remove("view-enter-left", "view-enter-right"), 260);
+  }
+
+  function shiftViewBySwipe(dir, days) {
+    if (days === 1) app.nudgeDays(dir);
+    else app.shift(dir);
+    animateViewEnter(dir);
+  }
+
+  document.addEventListener("pointerdown", (e) => {
+    if (!touchDragEvent) return;
+    if (touchDragEvent.contains(e.target)) return;
+    if (e.target.closest(".event-grip")) return;
+    clearTouchDrag();
+  }, true);
+
+  document.addEventListener("click", (e) => {
+    if (!touchDragEvent) return;
+    if (e.target.closest(".event-grip")) return;
+    clearTouchDrag();
+  }, true);
 
   viewRoot.addEventListener("touchstart", (e) => {
     if (e.touches.length !== 1) return;
@@ -476,12 +547,30 @@
     const horizontal = swipe.horizontal && Math.abs(dx) > Math.abs(dy);
     if (horizontal && swipe.moved) {
       const distance = Math.abs(dx);
-      const threshold = swipe.view === "week" ? 64 : 42;
-      const fastEnough = duration < 500;
-      if (distance > threshold && fastEnough) {
+      const dir = dx < 0 ? 1 : -1;
+      const navigate = () => {
         suppressClick = true;
         setTimeout(() => { suppressClick = false; }, 220);
-        app.shift(dx < 0 ? 1 : -1);
+      };
+      if (swipe.view === "week" && distance > 64 && duration < 500) {
+        navigate();
+        shiftViewBySwipe(dir, 0);
+        return;
+      }
+      if (swipe.view === "3day" && distance > 24) {
+        navigate();
+        // 轻微滑动平移一天，大幅滑动才平移三天。
+        shiftViewBySwipe(dir, distance >= 95 ? 3 : 1);
+        return;
+      }
+      if (swipe.view === "day" && distance > 32) {
+        navigate();
+        shiftViewBySwipe(dir, 1);
+        return;
+      }
+      if (swipe.view === "month" && distance > 32) {
+        navigate();
+        shiftViewBySwipe(dir, 0);
         return;
       }
     }
@@ -737,7 +826,31 @@
   viewRoot.addEventListener("pointerdown", (e) => {
     const ev = e.target.closest(".event");
     if (!ev) return;
-    if (e.target.closest(".done-btn") || e.target.closest(".event-detail") || e.target.closest(".event-sub") || e.target.closest(".event-tools button")) return;
+    if (e.target.closest(".done-btn") || e.target.closest(".event-detail") || e.target.closest(".event-sub")) return;
+
+    if (e.pointerType === "touch") {
+      if (e.target.closest(".event-grip")) {
+        e.preventDefault();
+        e.stopPropagation();
+        suppressClick = true;
+        setTimeout(() => { suppressClick = false; }, 260);
+        toggleTouchDrag(ev);
+        return;
+      }
+      // 触屏必须先用右上角标识进入拖动模式，避免滚动时误拖。
+      if (!ev.classList.contains("is-touch-drag")) return;
+      if (e.target.closest("[data-resize]")) {
+        e.preventDefault();
+        e.stopPropagation();
+        beginResize(e, ev);
+        return;
+      }
+      if (e.target.closest(".event-tools")) return;
+      beginDrag(e, ev);
+      return;
+    }
+
+    if (e.target.closest(".event-tools button")) return;
     if (e.target.closest("[data-resize]")) {
       e.preventDefault();
       e.stopPropagation();
