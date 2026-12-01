@@ -1776,7 +1776,13 @@ body.is-dragging .event { cursor: grabbing !important; }
   .event-tools { opacity: 1; pointer-events: auto; transform: scale(1.25); transform-origin: top right; }
   .event-title { padding-right: 18px; }
   .resize-handle { opacity: 0.5; }
-  .event-grip { width: 18px; height: 18px; }
+  .event-grip {
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
+    background: rgba(255, 255, 255, 0.62);
+    border: 1px solid rgba(27, 42, 37, 0.14);
+  }
 }
 
 /* --------------------------------------------------------------------------
