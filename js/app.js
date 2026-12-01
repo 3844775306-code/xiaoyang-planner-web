@@ -140,6 +140,11 @@
         <div class="range-title">${E(M.rangeTitle(app.view, app.anchor))}</div>
         <div class="range-sub">${E(M.rangeSub(app.view, app.anchor))}</div>
       </div>
+      ${app.view === "week" ? `<div class="mobile-week-nav">
+        <button class="icon-btn" data-act="week-scroll" data-dir="-1" aria-label="往前看">${XY.calendar.icon("chev-left")}</button>
+        <span>左右滑动 / 点箭头看周五–周日</span>
+        <button class="icon-btn" data-act="week-scroll" data-dir="1" aria-label="往后看">${XY.calendar.icon("chev-right")}</button>
+      </div>` : ""}
       <div class="topbar-spacer"></div>
       <div class="topbar-right">
         <button class="icon-btn" data-act="diary" title="今日日记（J）" aria-label="今日日记">${XY.calendar.icon("note")}</button>
@@ -223,6 +228,15 @@
     if (act === "view") { e.preventDefault(); app.setView(el.getAttribute("data-view")); return; }
     if (act === "prev") { e.preventDefault(); app.shift(-1); return; }
     if (act === "next") { e.preventDefault(); app.shift(1); return; }
+    if (act === "week-scroll") {
+      e.preventDefault();
+      const cal = document.querySelector(".cal");
+      if (cal) {
+        const step = Math.max(120, Math.round(cal.clientWidth * 0.72));
+        cal.scrollBy({ left: step * Number(el.getAttribute("data-dir") || 1), behavior: "smooth" });
+      }
+      return;
+    }
     if (act === "today") { e.preventDefault(); app.today(); return; }
     if (act === "new-task") {
       e.preventDefault();

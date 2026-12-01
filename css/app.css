@@ -698,6 +698,8 @@ svg { display: block; }
   text-transform: uppercase;
 }
 
+.mobile-week-nav { display: none; }
+
 .topbar-spacer { flex: 1; }
 
 .topbar-right {
@@ -3537,6 +3539,29 @@ body.is-static-host [data-local-only] { display: none; }
   .today-btn { padding: 4px 8px; }
   .topbar-right .btn-primary { padding: 8px 10px; }
   .topbar-right .btn-primary span { display: none; }
+  .mobile-week-nav {
+    order: 4;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    flex-basis: 100%;
+    padding: 1px 0 2px;
+  }
+  .mobile-week-nav span {
+    font-size: 9.5px;
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+  .mobile-week-nav .icon-btn { width: 26px; height: 26px; }
+  .cal, .cal-scroll { touch-action: pan-x pan-y; }
+  .cal[data-view="week"] .time-col,
+  .cal[data-view="week"] .cal-head-gutter {
+    position: sticky;
+    left: 0;
+    z-index: 8;
+    background: var(--paper);
+  }
   .banner { align-items: flex-start; flex-wrap: wrap; }
   .banner-actions { width: 100%; justify-content: flex-end; }
   .field-row { grid-template-columns: 1fr; }
