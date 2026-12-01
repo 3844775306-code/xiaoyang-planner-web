@@ -384,6 +384,13 @@
 
   function init() {
     try {
+      let saved = "";
+      try { saved = localStorage.getItem("xy-cloud-space") || ""; } catch (err) { saved = ""; }
+      if (!space() && validSpace(saved)) {
+        settings().supabaseSpace = saved;
+        settings().supabaseEnabled = true;
+        XY.store.save({ sync: false });
+      }
       const match = /(?:^|[#&])space=([^&]+)/.exec(location.hash || "");
       if (match) {
         const value = decodeURIComponent(match[1]);
@@ -408,6 +415,7 @@
     const next = String(value || "").trim();
     if (!validSpace(next)) return false;
     settings().supabaseSpace = next;
+    try { localStorage.setItem("xy-cloud-space", next); } catch (err) { /* 忽略 */ }
     settings().supabaseLastAt = "";
     settings().supabaseRev = 0;
     settings().supabaseLastError = "";
