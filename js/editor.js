@@ -609,7 +609,11 @@
 
     syncSubtaskTexts();
     const subtasks = draft.subtasks
-      .map((s) => ({ id: s.id, text: (s.text || "").trim(), done: !!s.done }))
+      .map((s) => {
+        const out = { id: s.id, text: (s.text || "").trim(), done: !!s.done };
+        if (s.origin) out.origin = s.origin;
+        return out;
+      })
       .filter((s) => s.text);
     const imageIds = draft.imageIds.slice();
     const location = (layer.querySelector("#fLocation").value || "").trim();

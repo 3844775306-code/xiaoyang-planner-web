@@ -353,6 +353,17 @@
     return null;
   }
 
+  function normalizeSubtask(raw) {
+    const s = raw && typeof raw === "object" ? raw : {};
+    const out = {
+      id: s.id ? s.id : uid("s"),
+      text: s.text != null ? String(s.text) : "",
+      done: !!s.done,
+    };
+    if (s.origin && typeof s.origin === "object") out.origin = normalizeTask(s.origin);
+    return out;
+  }
+
   function normalizeTask(raw) {
     const t = defaultTask();
     if (!raw || typeof raw !== "object") return t;
@@ -360,11 +371,7 @@
       if (raw[k] !== undefined && raw[k] !== null) t[k] = raw[k];
     });
     if (!Array.isArray(t.subtasks)) t.subtasks = [];
-    t.subtasks = t.subtasks.map((s) => ({
-      id: s && s.id ? s.id : uid("s"),
-      text: s && s.text != null ? String(s.text) : "",
-      done: !!(s && s.done),
-    }));
+    t.subtasks = t.subtasks.map(normalizeSubtask);
     if (!Array.isArray(t.imageIds)) t.imageIds = [];
     if (!t.completions || typeof t.completions !== "object") t.completions = {};
     if (!t.exceptions || typeof t.exceptions !== "object") t.exceptions = {};
@@ -718,6 +725,55 @@
       const [removed] = this.state.tasks.splice(idx, 1);
       this.save();
       return removed;
+    },
+
+    nestTask(taskId, targetId) {
+      if (!taskId || !targetId || taskId === targetId) return null;
+      const task = this.taskById(taskId);
+      const target = this.taskById(targetId);
+      if (!task || !target) return null;
+      const snapshot = normalizeTask(JSON.parse(JSON.stringify(task)));
+      this.state.tasks = this.state.tasks.filter((t) => t.id !== taskId);
+      target.subtasks = Array.isArray(target.subtasks) ? target.subtasks : [];
+      const sub = { id: uid("s"), text: task.title, done: false, origin: snapshot };
+      target.subtasks.push(sub);
+      this.save();
+      return { subId: sub.id, targetId, snapshot };
+    },
+
+    takeSubtask(parentId, subId) {
+      const parent = this.taskById(parentId);
+      if (!parent) return null;
+      const removeFrom = (list) => {
+        if (!Array.isArray(list)) return null;
+        const idx = list.findIndex((s) => s.id === subId);
+        if (idx < 0) return null;
+        return list.splice(idx, 1)[0];
+      };
+      let sub = removeFrom(parent.subtasks);
+      if (!sub) {
+        Object.keys(parent.exceptions || {}).forEach((date) => {
+          if (sub) return;
+          const ex = parent.exceptions[date];
+          if (ex && Array.isArray(ex.subtasks)) sub = removeFrom(ex.subtasks);
+        });
+      }
+      if (!sub) return null;
+      // 结构变化对所有出现生效，避免其它周次留下孤儿子任务。
+      Object.keys(parent.exceptions || {}).forEach((date) => {
+        const ex = parent.exceptions[date];
+        if (ex && Array.isArray(ex.subtasks)) ex.subtasks = ex.subtasks.filter((s) => s.id !== subId);
+      });
+      return sub;
+    },
+
+    attachSubtask(targetId, sub) {
+      const target = this.taskById(targetId);
+      if (!target || !sub) return null;
+      target.subtasks = Array.isArray(target.subtasks) ? target.subtasks : [];
+      target.subtasks.push(sub);
+      this.save();
+      return sub;
     },
 
     /* -- diaries ------------------------------------------------------ */

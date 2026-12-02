@@ -44,6 +44,52 @@
     sync();
   }
 
+  function cloneState() {
+    return JSON.parse(JSON.stringify(XY.store.state));
+  }
+
+  function restoreState(before) {
+    if (!before) return;
+    XY.store.state = XY.store.normalize(before);
+    XY.store.save();
+    APP.refresh();
+  }
+
+  function taskFromSubtask(sub, parent, date, opts) {
+    opts = opts || {};
+    let task;
+    if (sub.origin) {
+      task = XY.model.normalizeTask(JSON.parse(JSON.stringify(sub.origin)));
+    } else {
+      const start = opts.start || parent.start || "09:00";
+      const startMin = U.hmToMin(start);
+      task = XY.model.defaultTask({
+        title: sub.text || "未命名任务",
+        typeId: parent.typeId || "growth",
+        date: opts.date || date,
+        start,
+        end: U.minToHM(Math.min(23 * 60 + 59, startMin + 60)),
+      });
+    }
+    task.title = task.title || sub.text || "未命名任务";
+    if (opts.date) {
+      task.date = opts.date;
+      task.start = opts.start || task.start;
+      task.end = opts.end || U.minToHM(Math.min(23 * 60 + 59, U.hmToMin(task.start) + 60));
+    } else if (!sub.origin) {
+      task.date = date;
+      task.start = parent.start || task.start;
+      task.end = parent.end || task.end;
+    }
+    if (XY.store.taskById(task.id)) task.id = U.uid("t");
+    if (sub.done) {
+      if (task.mode === "once") task.done = true;
+      else task.completions[task.date] = true;
+    }
+    task.updatedAt = new Date().toISOString();
+    return task;
+  }
+
   const app = {
     view: "week",
     anchor: U.today(),
@@ -120,6 +166,144 @@
       clearDraft();
       if (XY.dialogs) XY.dialogs.closeQuickTask();
       XY.editor.open(opts || { date: U.ymd(app.anchor) });
+    },
+
+    detachSubtask(parentId, date, subId, opts) {
+      const parent = XY.store.taskById(parentId);
+      if (!parent) return null;
+      const before = cloneState();
+      const sub = XY.store.takeSubtask(parentId, subId);
+      if (!sub) return null;
+      const task = taskFromSubtask(sub, parent, date, opts || {});
+      XY.store.state.tasks.push(task);
+      XY.store.save();
+      APP.refresh();
+      XY.dialogs.toast(`已移出「${task.title}」为独立任务`, {
+        action: {
+          label: "撤销",
+          onClick: () => restoreState(before),
+        },
+      });
+      return task;
+    },
+
+    beginSubtaskDrag(parentId, date, subId, startX, startY) {
+      const parent = XY.store.taskById(parentId);
+      if (!parent) return;
+      const ex = parent.exceptions && parent.exceptions[date];
+      const active = ex && Array.isArray(ex.subtasks) ? ex.subtasks : parent.subtasks;
+      const sub = (active || []).find((s) => s.id === subId) ||
+        (parent.subtasks || []).find((s) => s.id === subId);
+      if (!sub) return;
+
+      const ghost = document.createElement("div");
+      ghost.className = "subtask-drag-ghost";
+      ghost.textContent = sub.text || "子任务";
+      document.body.appendChild(ghost);
+      document.body.classList.add("is-dragging");
+      const oldTouchAction = document.body.style.touchAction;
+      document.body.style.touchAction = "none";
+      let targetEvent = null;
+      let targetDay = null;
+      let lastX = startX;
+      let lastY = startY;
+
+      function placeGhost() {
+        ghost.style.left = lastX + "px";
+        ghost.style.top = lastY + "px";
+      }
+
+      function clearTargets() {
+        document.querySelectorAll(".is-nest-target, .is-subtask-drop").forEach((el) => {
+          el.classList.remove("is-nest-target", "is-subtask-drop");
+        });
+        targetEvent = null;
+        targetDay = null;
+      }
+
+      function move(e) {
+        lastX = e.clientX;
+        lastY = e.clientY;
+        placeGhost();
+        e.preventDefault();
+        clearTargets();
+        const hits = document.elementsFromPoint(lastX, lastY) || [];
+        for (const hit of hits) {
+          const ev = hit.closest && hit.closest(".event");
+          if (ev && ev.getAttribute("data-id") !== parentId) {
+            targetEvent = ev;
+            ev.classList.add("is-nest-target");
+            return;
+          }
+          const day = hit.closest && hit.closest(".day-col, .month-cell");
+          if (day) {
+            targetDay = day;
+            day.classList.add("is-subtask-drop");
+            return;
+          }
+        }
+      }
+
+      function dropTarget() {
+        if (targetEvent) {
+          const targetId = targetEvent.getAttribute("data-id");
+          const targetTask = XY.store.taskById(targetId);
+          if (!targetTask || targetId === parentId) return;
+          const before = cloneState();
+          const moved = XY.store.takeSubtask(parentId, subId);
+          if (!moved) return;
+          if ((targetTask.subtasks || []).some((s) => s.id === moved.id)) moved.id = U.uid("s");
+          XY.store.attachSubtask(targetId, moved);
+          APP.refresh();
+          XY.dialogs.toast(`已移到「${targetTask.title}」下`, {
+            action: { label: "撤销", onClick: () => restoreState(before) },
+          });
+          return;
+        }
+        if (targetDay) {
+          const dropDate = targetDay.getAttribute("data-date");
+          let dropStart = parent.start || "09:00";
+          if (targetDay.classList.contains("day-col")) {
+            const rect = targetDay.getBoundingClientRect();
+            const mins = U.clamp(
+              Math.round((((lastY - rect.top) / rect.height) * 1440) / 15) * 15,
+              0, 23 * 60 + 45
+            );
+            dropStart = U.minToHM(mins);
+          }
+          app.detachSubtask(parentId, date, subId, {
+            date: dropDate,
+            start: dropStart,
+            end: U.minToHM(Math.min(23 * 60 + 59, U.hmToMin(dropStart) + 60)),
+          });
+        }
+      }
+
+      function finish(e) {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", finish);
+        window.removeEventListener("pointercancel", cancel);
+        ghost.remove();
+        document.body.classList.remove("is-dragging");
+        document.body.style.touchAction = oldTouchAction;
+        if (e.type === "pointerup") dropTarget();
+        clearTargets();
+      }
+
+      function cancel() {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", finish);
+        window.removeEventListener("pointercancel", cancel);
+        ghost.remove();
+        document.body.classList.remove("is-dragging");
+        document.body.style.touchAction = oldTouchAction;
+        clearTargets();
+      }
+
+      placeGhost();
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", finish);
+      window.addEventListener("pointercancel", cancel);
     },
   };
   let installPrompt = null;
@@ -668,6 +852,9 @@
     let moved = false;
     let lastStart = origStart;
     let raf = 0;
+    let nestTarget = null;
+    let lastAlt = !!e.altKey;
+    const touchMode = ev.classList.contains("is-touch-drag");
 
     function paint() {
       raf = 0;
@@ -675,7 +862,26 @@
       if (meta) meta.textContent = `${U.clock(lastStart)}–${U.clock(lastStart + duration)}`;
     }
 
+    function findNestTarget(x, y) {
+      const hits = document.elementsFromPoint(x, y) || [];
+      for (const hit of hits) {
+        const candidate = hit.closest && hit.closest(".event");
+        if (candidate && candidate !== ev) return candidate;
+      }
+      return null;
+    }
+
+    function setNestTarget(next) {
+      if (nestTarget === next) return;
+      if (nestTarget) nestTarget.classList.remove("is-nest-target");
+      nestTarget = next;
+      if (nestTarget) nestTarget.classList.add("is-nest-target");
+    }
+
     function move(mv) {
+      lastAlt = !!mv.altKey;
+      if (touchMode || lastAlt) setNestTarget(findNestTarget(mv.clientX, mv.clientY));
+      else setNestTarget(null);
       const dy = mv.clientY - startY;
       if (!moved && Math.abs(dy) < 5) return;
       moved = true;
@@ -686,11 +892,42 @@
       if (!raf) raf = requestAnimationFrame(paint);
     }
 
-    function up() {
+    function up(evt) {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
       document.body.classList.remove("is-dragging");
+      if (evt && evt.type === "pointercancel") {
+        setNestTarget(null);
+        return;
+      }
+      const canNest = nestTarget && (touchMode || lastAlt || !!(evt && evt.altKey));
+      if (canNest) {
+        const targetTaskId = nestTarget.getAttribute("data-id");
+        const targetTask = XY.store.taskById(targetTaskId);
+        const targetLabel = targetTask ? targetTask.title : "任务";
+        setNestTarget(null);
+        if (targetTaskId && targetTaskId !== task.id) {
+          const before = JSON.parse(JSON.stringify(XY.store.state));
+          if (XY.store.nestTask(task.id, targetTaskId)) {
+            APP.refresh();
+            XY.dialogs.toast(`已放入「${targetLabel}」作为子任务`, {
+              action: {
+                label: "撤销",
+                onClick: () => {
+                  XY.store.state = XY.store.normalize(before);
+                  XY.store.save();
+                  APP.refresh();
+                },
+              },
+            });
+          }
+        }
+        suppressClick = true;
+        setTimeout(() => { suppressClick = false; }, 160);
+        return;
+      }
+      setNestTarget(null);
       if (!moved) return;
       suppressClick = true;
       setTimeout(() => { suppressClick = false; }, 160);

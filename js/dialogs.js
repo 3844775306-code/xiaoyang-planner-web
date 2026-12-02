@@ -996,8 +996,10 @@
         return;
       }
       box.innerHTML = subtasks.map((s) => `<div class="quick-sub ${s.done ? "is-done" : ""}" data-sub-id="${E(s.id)}">
+        <span class="quick-sub-grip" data-quick-drag-sub="${E(s.id)}" title="拖出：成为独立任务或另一个任务的子任务" aria-label="拖出子任务">${icon("grip")}</span>
         <button type="button" class="quick-sub-check" data-quick-toggle-sub="${E(s.id)}" aria-label="${s.done ? "标记未完成" : "标记完成"}">${s.done ? icon("check") : ""}</button>
         <input value="${E(s.text)}" data-quick-sub-text="${E(s.id)}" maxlength="120" aria-label="子任务内容">
+        <button type="button" class="quick-sub-out" data-quick-detach-sub="${E(s.id)}" title="直接移出为独立任务" aria-label="移出为独立任务">↗</button>
         <button type="button" class="quick-sub-del" data-quick-del-sub="${E(s.id)}" aria-label="删除子任务">${icon("close")}</button>
       </div>`).join("");
     }
@@ -1052,7 +1054,11 @@
         end: endVal,
         location: (layer.querySelector("#quickLocation").value || "").trim(),
         notes: (layer.querySelector("#quickNotes").value || "").trim(),
-        subtasks: subtasks.map((s) => ({ id: s.id, text: (s.text || "").trim(), done: !!s.done })).filter((s) => s.text),
+        subtasks: subtasks.map((s) => {
+          const out = { id: s.id, text: (s.text || "").trim(), done: !!s.done };
+          if (s.origin) out.origin = s.origin;
+          return out;
+        }).filter((s) => s.text),
         feeling: feelEl ? (feelEl.value || "").trim() : feeling,
         satisfaction,
       };
@@ -1165,6 +1171,21 @@
       toast("长期任务已删除");
     }
 
+    layer.addEventListener("pointerdown", (e) => {
+      const grip = e.target.closest("[data-quick-drag-sub]");
+      if (!grip) return;
+      e.preventDefault();
+      e.stopPropagation();
+      syncSubTexts();
+      const subId = grip.getAttribute("data-quick-drag-sub");
+      const parentId = task.id;
+      const day = date;
+      const x = e.clientX;
+      const y = e.clientY;
+      closeQuickTask();
+      if (window.APP && APP.beginSubtaskDrag) APP.beginSubtaskDrag(parentId, day, subId, x, y);
+    }, true);
+
     layer.addEventListener("click", (e) => {
       if (e.target.closest("[data-quick-close]")) { closeQuickTask(); return; }
       if (e.target.closest("[data-quick-save]")) { save(); return; }
@@ -1201,6 +1222,15 @@
       if (toggle) {
         const sub = subtasks.find((s) => s.id === toggle.getAttribute("data-quick-toggle-sub"));
         if (sub) { syncSubTexts(); sub.done = !sub.done; renderSubs(); }
+        return;
+      }
+      const out = e.target.closest("[data-quick-detach-sub]");
+      if (out) {
+        e.preventDefault();
+        syncSubTexts();
+        const subId = out.getAttribute("data-quick-detach-sub");
+        closeQuickTask();
+        if (window.APP && APP.detachSubtask) APP.detachSubtask(task.id, date, subId, { keepSchedule: true });
         return;
       }
       const del = e.target.closest("[data-quick-del-sub]");
