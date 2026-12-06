@@ -124,15 +124,13 @@
       const e = XY.util.hmToMin(d.sleepEnd);
       if (s >= 0 && e >= 0 && s !== e) {
         if (s < e) {
-          // 当天凌晨入睡：把日记块的上沿延伸到入睡时间、下沿延伸到起床时间。
-          if (s < 12 * 60) {
-            start = Math.min(start, s);
-            end = Math.max(end, e);
-          }
+          // 日记块就是当天实际在床上的时间段。
+          start = s;
+          end = e;
         } else {
-          // 跨夜：当天只显示凌晨到起床的部分。
+          // 跨夜：入睡发生在之前，当天在床上的部分是 00:00–起床。
           start = 0;
-          end = Math.max(end, e);
+          end = e;
         }
       }
     }
@@ -164,6 +162,7 @@
       </div>
       ${feeling ? `<div class="diary-feeling">${E(feeling)}</div>` : ""}
       ${text ? `<div class="diary-text">${E(text)}</div>` : `<div class="diary-empty">写点什么 +</div>`}
+      ${sleep ? `<span class="diary-drag diary-drag-start" data-diary-edge="start" title="拖动改入睡时间"></span><span class="diary-drag diary-drag-end" data-diary-edge="end" title="拖动改起床时间"></span>` : ""}
     </div>`;
   }
 

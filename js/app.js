@@ -417,7 +417,7 @@
     }
     const el = e.target.closest("[data-act]");
     if (!el) return;
-    if (suppressClick && el.getAttribute("data-act") === "event") {
+    if (suppressClick && ["event", "diary"].includes(el.getAttribute("data-act"))) {
       suppressClick = false;
       e.preventDefault();
       e.stopPropagation();
@@ -833,6 +833,84 @@
    * 拖动：单次任务改时间 / 拖下边缘改时长
    * ------------------------------------------------------------------ */
 
+  function beginDiaryDrag(e, handle) {
+    const block = handle.closest(".diary-block");
+    const day = handle.closest(".day-col");
+    const diary = block && XY.store.diaryFor(block.getAttribute("data-date"));
+    if (!block || !day || !diary || !diary.sleepStart || !diary.sleepEnd) return;
+    const date = block.getAttribute("data-date");
+    const rect = day.getBoundingClientRect();
+    const edge = handle.getAttribute("data-diary-edge");
+    const prev = JSON.parse(JSON.stringify(diary));
+    const startMin0 = U.hmToMin(diary.sleepStart);
+    const endMin0 = U.hmToMin(diary.sleepEnd);
+    const shownStart = startMin0 < endMin0 ? startMin0 : 0;
+    const shownEnd = endMin0;
+    let startMin = shownStart;
+    let endMin = shownEnd;
+    let moved = false;
+    let raf = 0;
+
+    function paint() {
+      raf = 0;
+      block.style.top = ((startMin / 1440) * 100).toFixed(4) + "%";
+      block.style.height = (((endMin - startMin) / 1440) * 100).toFixed(4) + "%";
+      const label = block.querySelector(".diary-label");
+      const badge = block.querySelector(".diary-sleep");
+      const text = `${U.minToHM(startMin)}–${U.minToHM(endMin)}`;
+      if (label) label.textContent = `日记 · 睡眠 ${text}`;
+      if (badge) badge.textContent = `睡眠 ${text}`;
+    }
+
+    function move(mv) {
+      const mins = U.clamp(
+        Math.round((((mv.clientY - rect.top) / rect.height) * 1440) / 15) * 15,
+        0, 23 * 60 + 59
+      );
+      if (edge === "start") startMin = Math.min(mins, endMin - 15);
+      else endMin = Math.max(mins, startMin + 15);
+      if (!moved && Math.abs(mins - (edge === "start" ? shownStart : shownEnd)) < 3) return;
+      moved = true;
+      mv.preventDefault();
+      document.body.classList.add("is-dragging");
+      if (!raf) raf = requestAnimationFrame(paint);
+    }
+
+    function up() {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      document.body.classList.remove("is-dragging");
+      if (!moved) return;
+      suppressClick = true;
+      setTimeout(() => { suppressClick = false; }, 220);
+      const sleepStart = U.minToHM(startMin);
+      const sleepEnd = U.minToHM(endMin);
+      XY.store.upsertDiary(date, { sleepStart, sleepEnd });
+      APP.refresh();
+      XY.dialogs.toast(`睡眠时间已改为 ${sleepStart}–${sleepEnd}`, {
+        action: {
+          label: "撤销",
+          onClick: () => {
+            XY.store.upsertDiary(date, {
+              sleepStart: prev.sleepStart || "",
+              sleepEnd: prev.sleepEnd || "",
+            });
+            APP.refresh();
+          },
+        },
+      });
+    }
+
+    e.preventDefault();
+    e.stopPropagation();
+    suppressClick = true;
+    setTimeout(() => { suppressClick = false; }, 260);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+  }
+
   function beginDrag(e, ev) {
     const task = XY.store.taskById(ev.getAttribute("data-id"));
     if (!task) return;
@@ -1061,6 +1139,11 @@
   }
 
   viewRoot.addEventListener("pointerdown", (e) => {
+    const diaryHandle = e.target.closest("[data-diary-edge]");
+    if (diaryHandle) {
+      beginDiaryDrag(e, diaryHandle);
+      return;
+    }
     const ev = e.target.closest(".event");
     if (!ev) return;
     if (e.target.closest(".done-btn") || e.target.closest(".event-detail") || e.target.closest(".event-sub")) return;

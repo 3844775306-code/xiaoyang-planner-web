@@ -1340,6 +1340,41 @@ svg { display: block; }
 
 .draft-cancel:hover { color: var(--tomato); background: rgba(194, 91, 66, 0.08); }
 
+.diary-drag {
+  position: absolute;
+  right: 0;
+  left: 0;
+  z-index: 6;
+  height: 8px;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.diary-drag-start { top: 0; }
+.diary-drag-end { bottom: 0; }
+
+.diary-drag::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  width: 24px;
+  height: 2px;
+  border-radius: 99px;
+  background: rgba(78, 138, 92, 0.55);
+  transform: translateX(-50%);
+  opacity: 0;
+}
+
+.diary-drag-start::after { top: 2px; }
+.diary-drag-end::after { bottom: 2px; }
+
+.diary-block:hover .diary-drag::after,
+.diary-block:focus-within .diary-drag::after { opacity: 1; }
+
+@media (hover: none), (max-width: 700px) {
+  .diary-drag::after { opacity: 0.65; }
+}
+
 .diary-sleep {
   flex: none;
   padding: 1px 4px;
