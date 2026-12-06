@@ -290,12 +290,15 @@
   function normalizeDiary(raw, dateStr) {
     const source = raw && typeof raw === "object" ? raw : {};
     const date = parseYMD(dateStr) ? dateStr : (parseYMD(source.date) ? source.date : todayStr());
+    const hm = (value) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value || "")) ? String(value) : "";
     return {
       date,
       text: String(source.text || ""),
       weather: String(source.weather || ""),
       temp: String(source.temp || ""),
       feeling: DIARY_FEELINGS.includes(source.feeling) ? source.feeling : "",
+      sleepStart: hm(source.sleepStart),
+      sleepEnd: hm(source.sleepEnd),
       updatedAt: typeof source.updatedAt === "string" ? source.updatedAt : "",
     };
   }
@@ -306,7 +309,7 @@
     Object.keys(raw).forEach((date) => {
       if (!parseYMD(date)) return;
       const item = normalizeDiary(raw[date], date);
-      if (item.text || item.weather || item.temp || item.feeling) out[date] = item;
+      if (item.text || item.weather || item.temp || item.feeling || item.sleepStart || item.sleepEnd) out[date] = item;
     });
     return out;
   }
@@ -788,7 +791,7 @@
         date: dateStr,
         updatedAt: new Date().toISOString(),
       }), dateStr);
-      if (!item.text && !item.weather && !item.temp && !item.feeling) delete this.state.diaries[dateStr];
+      if (!item.text && !item.weather && !item.temp && !item.feeling && !item.sleepStart && !item.sleepEnd) delete this.state.diaries[dateStr];
       else this.state.diaries[dateStr] = item;
       this.save();
       return item;

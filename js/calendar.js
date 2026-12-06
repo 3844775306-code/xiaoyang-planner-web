@@ -115,6 +115,47 @@
    * 时间网格（日 / 三日 / 周）
    * ------------------------------------------------------------------ */
 
+  function sleepSegmentsFor(dateStr) {
+    const out = [];
+    const d = XY.store.diaryFor(dateStr);
+    if (d && d.sleepStart && d.sleepEnd) {
+      const start = XY.util.hmToMin(d.sleepStart);
+      const end = XY.util.hmToMin(d.sleepEnd);
+      if (start < end) {
+        out.push({ start, end, kind: "same", label: `睡眠 ${d.sleepStart}–${d.sleepEnd}` });
+      } else if (start > end) {
+        if (end > 0) out.push({ start: 0, end, kind: "morning", label: `昨夜睡眠 00:00–${d.sleepEnd}` });
+        // 晚上的前半段从下一天的日记反推，避免同一天重复。
+      }
+    }
+    const nextDate = XY.util.ymd(XY.util.addDays(XY.util.parseYMD(dateStr), 1));
+    const next = XY.store.diaryFor(nextDate);
+    if (next && next.sleepStart && next.sleepEnd) {
+      const start = XY.util.hmToMin(next.sleepStart);
+      const end = XY.util.hmToMin(next.sleepEnd);
+      if (start > end && start < 1440) {
+        out.push({
+          start,
+          end: 1440,
+          kind: "evening",
+          label: `睡眠 ${next.sleepStart}–24:00（次日 ${next.sleepEnd}）`,
+        });
+      }
+    }
+    return out;
+  }
+
+  function sleepHTML(dateStr) {
+    return sleepSegmentsFor(dateStr).map((seg) => {
+      const top = (seg.start / 1440) * 100;
+      const height = ((seg.end - seg.start) / 1440) * 100;
+      if (height <= 0) return "";
+      return `<div class="sleep-block is-${seg.kind}" style="top:${top.toFixed(4)}%;height:${height.toFixed(4)}%" title="${E(seg.label)}">
+        <span class="sleep-label">${E(seg.label)}</span>
+      </div>`;
+    }).join("");
+  }
+
   function diaryHTML(dateStr) {
     const diary = XY.store.diaryFor(dateStr);
     const weather = diary && (diary.weather || diary.temp)
@@ -122,10 +163,12 @@
       : "";
     const feeling = diary && diary.feeling ? diary.feeling : "";
     const text = diary && diary.text ? diary.text : "";
-    return `<div class="diary-block ${text || feeling ? "has-content" : ""}" data-act="diary" data-date="${dateStr}" role="button" tabindex="0" title="1:00–6:00 日记 · 点击编辑">
+    const sleep = diary && diary.sleepStart && diary.sleepEnd ? `${diary.sleepStart}–${diary.sleepEnd}` : "";
+    return `<div class="diary-block ${text || feeling || sleep ? "has-content" : ""}" data-act="diary" data-date="${dateStr}" role="button" tabindex="0" title="1:00–6:00 日记 · 点击编辑">
       <div class="diary-head">
         <span class="diary-label">日记 · 1:00–6:00</span>
         ${weather ? `<span class="diary-weather">${E(weather)}</span>` : ""}
+        ${sleep ? `<span class="diary-sleep">睡眠 ${E(sleep)}</span>` : ""}
       </div>
       ${feeling ? `<div class="diary-feeling">${E(feeling)}</div>` : ""}
       ${text ? `<div class="diary-text">${E(text)}</div>` : `<div class="diary-empty">写点什么 +</div>`}
@@ -196,6 +239,7 @@
       }
       return `<div class="day-col ${isToday ? "is-today" : ""} ${wd >= 6 ? "is-weekend" : ""}" data-date="${ds}">
         ${lines.join("")}
+        ${sleepHTML(ds)}
         ${diaryHTML(ds)}
         ${events}
         ${isToday ? `<div class="now-line" style="top:${nowPct.toFixed(4)}%"><span class="now-sun"></span></div>` : ""}
@@ -242,7 +286,8 @@
       const occurrences = M.occurrencesOn(ds, { includeHidden: false });
       const annivs = XY.store.anniversariesOn(ds);
       const diary = XY.store.diaryFor(ds);
-      const hasDiary = !!(diary && (diary.text || diary.feeling || diary.weather));
+      const hasSleep = sleepSegmentsFor(ds).length > 0;
+      const hasDiary = !!(diary && (diary.text || diary.feeling || diary.weather || diary.sleepStart || diary.sleepEnd));
       const shown = occurrences.slice(0, annivs.length ? 3 : 4);
       const rest = occurrences.length - shown.length;
       const chips = shown.map((o) => {
@@ -260,6 +305,7 @@
       return `<div class="month-cell ${other ? "is-other" : ""} ${isToday ? "is-today" : ""} ${wd >= 6 ? "is-weekend" : ""}" data-act="month-cell" data-date="${ds}" title="${U.cnDateFull(d)} ${U.cnWeekday(d)}" tabindex="0" role="button">
         <div class="m-cell-top">
           <span class="m-daynum">${d.getDate()}</span>
+          ${hasSleep ? `<span class="m-sleep" title="这天有睡眠记录">睡</span>` : ""}
           ${hasDiary ? `<span class="m-diary" title="这天有日记">日记</span>` : ""}
           ${weekBadge}
         </div>

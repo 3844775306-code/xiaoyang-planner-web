@@ -772,11 +772,13 @@
 
   function openDiary(dateStr) {
     const date = U.parseYMD(dateStr) ? dateStr : U.todayStr();
-    const existing = XY.store.diaryFor(date) || { text: "", weather: "", temp: "", feeling: "" };
+    const existing = XY.store.diaryFor(date) || { text: "", weather: "", temp: "", feeling: "", sleepStart: "", sleepEnd: "" };
     const { root, close } = mountModal("");
     let feeling = existing.feeling || "";
     let weather = existing.weather || "";
     let temp = existing.temp || "";
+    let sleepStart = existing.sleepStart || "";
+    let sleepEnd = existing.sleepEnd || "";
 
     function feelingsHTML() {
       return XY.model.DIARY_FEELINGS.map((name) => `<button type="button" class="diary-feel-btn ${feeling === name ? "is-active" : ""}" data-diary-feel="${E(name)}">${E(name)}</button>`).join("");
@@ -799,6 +801,17 @@
           <button class="btn" data-diary-weather>${icon("spark")}获取天气</button>
         </div>
         <p class="field-hint" id="diaryWeatherHint">打开后会自动尝试获取当天天气；定位不可用时会按北京获取，可以手动改。</p>
+        <div class="field diary-sleep-field">
+          <span class="field-label">今日睡眠时间段</span>
+          <div class="diary-sleep-row">
+            <label class="diary-sleep-label" for="diarySleepStart">入睡</label>
+            <input class="input diary-sleep-input" type="time" id="diarySleepStart" value="${E(sleepStart)}">
+            <span class="diary-sleep-arrow">→</span>
+            <label class="diary-sleep-label" for="diarySleepEnd">起床</label>
+            <input class="input diary-sleep-input" type="time" id="diarySleepEnd" value="${E(sleepEnd)}">
+            <span class="field-hint">跨夜会分别标在前一天晚上和当天凌晨</span>
+          </div>
+        </div>
         <div class="field">
           <span class="field-label">今天的整体感受</span>
           <div class="diary-feelings" id="diaryFeelings">${feelingsHTML()}</div>
@@ -866,7 +879,17 @@
         const text = root.querySelector("#diaryText").value || "";
         weather = (root.querySelector("#diaryWeather").value || "").trim();
         temp = (root.querySelector("#diaryTemp").value || "").trim();
-        XY.store.upsertDiary(date, { text, weather, temp, feeling });
+        sleepStart = (root.querySelector("#diarySleepStart").value || "").trim();
+        sleepEnd = (root.querySelector("#diarySleepEnd").value || "").trim();
+        if ((sleepStart && !sleepEnd) || (!sleepStart && sleepEnd)) {
+          toast("睡眠时间请同时填写入睡和起床，或都留空");
+          return;
+        }
+        if (sleepStart && sleepStart === sleepEnd) {
+          toast("入睡和起床时间不能相同");
+          return;
+        }
+        XY.store.upsertDiary(date, { text, weather, temp, feeling, sleepStart, sleepEnd });
         if (window.APP) APP.refresh();
         close();
         toast("日记已保存");

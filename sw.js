@@ -2,7 +2,7 @@
    静态资源优先走网络（保证更新），断网时回退到缓存。 */
 "use strict";
 
-const CACHE = "xiaoyang-planner-v23";
+const CACHE = "xiaoyang-planner-v24";
 const SHELL = [
   "./",
   "./index.html",
