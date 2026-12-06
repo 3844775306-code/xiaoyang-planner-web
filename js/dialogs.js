@@ -46,12 +46,14 @@
    * Modal 基础
    * ------------------------------------------------------------------ */
 
-  function mountModal(html, className) {
+  function mountModal(html, className, opts) {
+    opts = opts || {};
     const root = document.createElement("div");
     root.className = "modal-layer";
     root.innerHTML = `<div class="modal-scrim"></div><div class="modal ${className || ""}" role="dialog" aria-modal="true">${html}</div>`;
     modalRoot().appendChild(root);
     requestAnimationFrame(() => root.classList.add("is-open"));
+    let closing = false;
 
     function close() {
       if (!root.isConnected) return;
@@ -59,19 +61,32 @@
       document.removeEventListener("keydown", onKey);
       setTimeout(() => root.remove(), 240);
     }
+
+    async function requestClose() {
+      if (closing || !root.isConnected) return;
+      if (!opts.onRequestClose) { close(); return; }
+      closing = true;
+      try {
+        const proceed = await opts.onRequestClose();
+        if (proceed !== false) close();
+      } finally {
+        closing = false;
+      }
+    }
+
     function onKey(e) {
       if (e.key !== "Escape") return;
       const layers = modalRoot().querySelectorAll(".modal-layer");
       if (layers[layers.length - 1] !== root) return;
       e.preventDefault();
       e.stopPropagation();
-      close();
+      requestClose();
     }
     document.addEventListener("keydown", onKey);
     root.addEventListener("click", (e) => {
-      if (e.target.classList.contains("modal-scrim") || e.target.closest("[data-modal-close]")) close();
+      if (e.target.classList.contains("modal-scrim") || e.target.closest("[data-modal-close]")) requestClose();
     });
-    return { root, close };
+    return { root, close, requestClose };
   }
 
   /* ------------------------------------------------------------------ *
@@ -102,6 +117,36 @@
       root.querySelectorAll("[data-modal-close]").forEach((b) => b.addEventListener("click", () => finish(false)));
       root.addEventListener("keydown", (e) => { if (e.key === "Escape") finish(false); });
       setTimeout(() => root.querySelector("[data-confirm]").focus(), 50);
+    });
+  }
+
+  function askSaveChanges(opts) {
+    opts = opts || {};
+    return new Promise((resolve) => {
+      const { root, close } = mountModal(`
+        <div class="confirm-body">
+          <div style="font-size:16px;font-weight:800;color:var(--ink);margin-bottom:6px">${E(opts.title || "有未保存的修改")}</div>
+          <div>${opts.message || "要保存刚才的修改吗？"}</div>
+        </div>
+        <div class="confirm-actions unsaved-actions">
+          <button class="btn btn-quiet" data-unsaved-cancel>继续编辑</button>
+          <button class="btn btn-danger" data-unsaved-discard>放弃修改</button>
+          <button class="btn btn-primary" data-unsaved-save>保存</button>
+        </div>`, "confirm-modal", {
+        onRequestClose: () => { finish("cancel"); return false; },
+      });
+      let done = false;
+      function finish(value) {
+        if (done) return;
+        done = true;
+        resolve(value);
+        close();
+      }
+      root.querySelector("[data-unsaved-save]").addEventListener("click", () => finish("save"));
+      root.querySelector("[data-unsaved-discard]").addEventListener("click", () => finish("discard"));
+      root.querySelector("[data-unsaved-cancel]").addEventListener("click", () => finish("cancel"));
+      root.querySelector(".modal-scrim").addEventListener("click", () => finish("cancel"));
+      setTimeout(() => root.querySelector("[data-unsaved-save]").focus(), 50);
     });
   }
 
@@ -773,12 +818,23 @@
   function openDiary(dateStr) {
     const date = U.parseYMD(dateStr) ? dateStr : U.todayStr();
     const existing = XY.store.diaryFor(date) || { text: "", weather: "", temp: "", feeling: "", sleepStart: "", sleepEnd: "" };
-    const { root, close } = mountModal("");
+    const { root, close, requestClose } = mountModal("", "", {
+      onRequestClose: () => handleCloseRequest(),
+    });
+    let text = existing.text || "";
     let feeling = existing.feeling || "";
     let weather = existing.weather || "";
     let temp = existing.temp || "";
     let sleepStart = existing.sleepStart || "";
     let sleepEnd = existing.sleepEnd || "";
+    const initial = {
+      text: existing.text || "",
+      weather: weather,
+      temp: temp,
+      feeling: feeling,
+      sleepStart: sleepStart,
+      sleepEnd: sleepEnd,
+    };
 
     function feelingsHTML() {
       return XY.model.DIARY_FEELINGS.map((name) => `<button type="button" class="diary-feel-btn ${feeling === name ? "is-active" : ""}" data-diary-feel="${E(name)}">${E(name)}</button>`).join("");
@@ -849,12 +905,75 @@
         temp = result.temp || temp;
         fillInputs();
         XY.store.upsertDiary(date, { weather, temp });
+        initial.weather = weather;
+        initial.temp = temp;
         if (hint) hint.textContent = result.fallback
           ? "已按北京获取；如果不在北京，可以手动改天气和温度。"
           : "已自动填入当天天气和温度，可以手动改。";
       } catch (err) {
         if (hint) hint.textContent = "天气获取失败，可以手动填写。";
       }
+    }
+
+    function currentValues() {
+      return {
+        text: root.querySelector("#diaryText") ? root.querySelector("#diaryText").value || "" : "",
+        weather: (root.querySelector("#diaryWeather").value || "").trim(),
+        temp: (root.querySelector("#diaryTemp").value || "").trim(),
+        feeling: feeling,
+        sleepStart: (root.querySelector("#diarySleepStart").value || "").trim(),
+        sleepEnd: (root.querySelector("#diarySleepEnd").value || "").trim(),
+      };
+    }
+
+    function isDirty() {
+      const cur = currentValues();
+      return cur.text !== initial.text ||
+        cur.weather !== initial.weather ||
+        cur.temp !== initial.temp ||
+        cur.feeling !== initial.feeling ||
+        cur.sleepStart !== initial.sleepStart ||
+        cur.sleepEnd !== initial.sleepEnd;
+    }
+
+    function saveDiary() {
+      const values = currentValues();
+      text = values.text;
+      weather = values.weather;
+      temp = values.temp;
+      sleepStart = values.sleepStart;
+      sleepEnd = values.sleepEnd;
+      if ((sleepStart && !sleepEnd) || (!sleepStart && sleepEnd)) {
+        toast("睡眠时间请同时填写入睡和起床，或都留空");
+        return false;
+      }
+      if (sleepStart && sleepStart === sleepEnd) {
+        toast("入睡和起床时间不能相同");
+        return false;
+      }
+      XY.store.upsertDiary(date, {
+        text: values.text,
+        weather: values.weather,
+        temp: values.temp,
+        feeling: values.feeling,
+        sleepStart: values.sleepStart,
+        sleepEnd: values.sleepEnd,
+      });
+      if (window.APP) APP.refresh();
+      toast("日记已保存");
+      return true;
+    }
+
+    async function handleCloseRequest() {
+      if (!isDirty()) return true;
+      const action = await askSaveChanges({
+        message: "这天的日记有未保存的修改，要保存后再关闭吗？",
+      });
+      if (action === "save") {
+        if (saveDiary()) { close(); return false; }
+        return false;
+      }
+      return action === "discard";
     }
 
     root.addEventListener("click", async (e) => {
@@ -876,23 +995,7 @@
         return;
       }
       if (e.target.closest("[data-diary-save]")) {
-        const text = root.querySelector("#diaryText").value || "";
-        weather = (root.querySelector("#diaryWeather").value || "").trim();
-        temp = (root.querySelector("#diaryTemp").value || "").trim();
-        sleepStart = (root.querySelector("#diarySleepStart").value || "").trim();
-        sleepEnd = (root.querySelector("#diarySleepEnd").value || "").trim();
-        if ((sleepStart && !sleepEnd) || (!sleepStart && sleepEnd)) {
-          toast("睡眠时间请同时填写入睡和起床，或都留空");
-          return;
-        }
-        if (sleepStart && sleepStart === sleepEnd) {
-          toast("入睡和起床时间不能相同");
-          return;
-        }
-        XY.store.upsertDiary(date, { text, weather, temp, feeling, sleepStart, sleepEnd });
-        if (window.APP) APP.refresh();
-        close();
-        toast("日记已保存");
+        if (saveDiary()) close();
         return;
       }
       if (e.target.closest("[data-diary-delete]")) {
@@ -911,7 +1014,7 @@
     });
 
     root.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") { e.preventDefault(); close(); }
+      if (e.key === "Escape") { e.preventDefault(); requestClose(); return; }
       if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
         e.preventDefault();
         root.querySelector("[data-diary-save]").click();
@@ -927,18 +1030,41 @@
 
   let quickLayer = null;
   let quickCleanup = null;
+  let quickDirtyCheck = null;
+  let quickSaveHandler = null;
+  let quickClosing = false;
 
-  function closeQuickTask() {
+  function closeQuickTask(opts) {
+    opts = opts || {};
+    if (!opts.force && quickDirtyCheck && quickDirtyCheck()) {
+      if (quickClosing) return;
+      quickClosing = true;
+      askSaveChanges({ message: "这次快速修改还没保存，要保存后再关闭吗？" }).then((action) => {
+        quickClosing = false;
+        if (action === "cancel") return;
+        if (action === "save") {
+          const ok = quickSaveHandler ? quickSaveHandler() : false;
+          if (!ok) return;
+        }
+        closeQuickTask({ force: true });
+      });
+      return;
+    }
     if (quickCleanup) { quickCleanup(); quickCleanup = null; }
     if (quickLayer && quickLayer.parentNode) quickLayer.remove();
     quickLayer = null;
+    quickDirtyCheck = null;
+    quickSaveHandler = null;
+    quickClosing = false;
   }
 
   function openQuickTask(opts) {
     opts = opts || {};
+    if (quickClosing) return;
     const task = XY.store.taskById(opts.taskId);
     if (!task) return;
-    closeQuickTask();
+    closeQuickTask({ force: true });
+    let dirty = false;
     const date = opts.date || task.date;
     const isLong = task.mode === "long";
     const exception = isLong && task.exceptions ? task.exceptions[date] : null;
@@ -1011,6 +1137,10 @@
       <div class="quick-hint">Enter 保存 · Shift + Enter 换行 · Esc 关闭</div>`;
     document.body.appendChild(layer);
     quickLayer = layer;
+    layer.addEventListener("input", () => { dirty = true; });
+    layer.addEventListener("change", () => { dirty = true; });
+    quickDirtyCheck = () => dirty;
+    quickSaveHandler = save;
 
     function renderSubs() {
       const box = layer.querySelector("#quickSubs");
@@ -1038,6 +1168,7 @@
       const input = layer.querySelector("#quickSubInput");
       const text = (input.value || "").trim();
       if (!text) { input.focus(); return; }
+      dirty = true;
       subtasks.push({ id: U.uid("s"), text, done: false });
       input.value = "";
       renderSubs();
@@ -1089,9 +1220,9 @@
 
     function save() {
       const values = readValues();
-      if (!values) return;
+      if (!values) return false;
       const fresh = XY.store.taskById(task.id);
-      if (!fresh) { closeQuickTask(); return; }
+      if (!fresh) { closeQuickTask({ force: true }); return false; }
       if (isLong) {
         fresh.exceptions = fresh.exceptions || {};
         const prev = fresh.exceptions[date];
@@ -1125,9 +1256,10 @@
       }
       fresh.updatedAt = new Date().toISOString();
       XY.store.upsertTask(fresh);
-      closeQuickTask();
+      closeQuickTask({ force: true });
       APP.refresh();
       toast("修改已保存");
+      return true;
     }
 
     function remove() {
@@ -1138,7 +1270,7 @@
         fresh.exceptions = fresh.exceptions || {};
         fresh.exceptions[date] = Object.assign({}, prev || {}, { deleted: true });
         XY.store.save();
-        closeQuickTask();
+        closeQuickTask({ force: true });
         APP.refresh();
         toast(`已删除 ${U.cnDate(U.parseYMD(date))} 这一次`, {
           action: {
@@ -1156,7 +1288,7 @@
       } else {
         const snapshot = JSON.parse(JSON.stringify(fresh));
         XY.store.deleteTask(fresh.id);
-        closeQuickTask();
+        closeQuickTask({ force: true });
         APP.refresh();
         toast("任务已删除", {
           action: {
@@ -1175,7 +1307,7 @@
       if (!fresh) return;
       if (fresh.exceptions) delete fresh.exceptions[date];
       XY.store.save();
-      closeQuickTask();
+      closeQuickTask({ force: true });
       APP.refresh();
       toast("已恢复为系列设置");
     }
@@ -1189,7 +1321,7 @@
       });
       if (!ok) return;
       XY.store.deleteTask(task.id);
-      closeQuickTask();
+      closeQuickTask({ force: true });
       APP.refresh();
       toast("长期任务已删除");
     }
@@ -1205,7 +1337,7 @@
       const day = date;
       const x = e.clientX;
       const y = e.clientY;
-      closeQuickTask();
+      closeQuickTask({ force: true });
       if (window.APP && APP.beginSubtaskDrag) APP.beginSubtaskDrag(parentId, day, subId, x, y);
     }, true);
 
@@ -1224,18 +1356,23 @@
         return;
       }
       if (e.target.closest("[data-quick-detail]")) {
-        closeQuickTask();
+        if (dirty) {
+          if (!save()) return;
+        } else {
+          closeQuickTask({ force: true });
+        }
         XY.editor.open({ taskId: task.id });
         return;
       }
       if (e.target.closest("[data-quick-delete]")) { remove(); return; }
       if (e.target.closest("[data-quick-reset]")) { resetOccurrence(); return; }
       if (e.target.closest("[data-quick-delete-series]")) { removeSeries(); return; }
-      if (e.target.closest("[data-quick-add-sub]")) { e.preventDefault(); addSub(); return; }
+      if (e.target.closest("[data-quick-add-sub]")) { e.preventDefault(); dirty = true; addSub(); return; }
       const sat = e.target.closest("[data-quick-sat]");
       if (sat) {
         const name = sat.getAttribute("data-quick-sat");
         satisfaction = satisfaction === name ? "" : name;
+        dirty = true;
         layer.querySelectorAll("[data-quick-sat]").forEach((btn) => {
           btn.classList.toggle("is-active", btn.getAttribute("data-quick-sat") === satisfaction);
         });
@@ -1244,7 +1381,7 @@
       const toggle = e.target.closest("[data-quick-toggle-sub]");
       if (toggle) {
         const sub = subtasks.find((s) => s.id === toggle.getAttribute("data-quick-toggle-sub"));
-        if (sub) { syncSubTexts(); sub.done = !sub.done; renderSubs(); }
+        if (sub) { syncSubTexts(); dirty = true; sub.done = !sub.done; renderSubs(); }
         return;
       }
       const out = e.target.closest("[data-quick-detach-sub]");
@@ -1252,13 +1389,14 @@
         e.preventDefault();
         syncSubTexts();
         const subId = out.getAttribute("data-quick-detach-sub");
-        closeQuickTask();
+        closeQuickTask({ force: true });
         if (window.APP && APP.detachSubtask) APP.detachSubtask(task.id, date, subId, { keepSchedule: true });
         return;
       }
       const del = e.target.closest("[data-quick-del-sub]");
       if (del) {
         syncSubTexts();
+        dirty = true;
         subtasks = subtasks.filter((s) => s.id !== del.getAttribute("data-quick-del-sub"));
         renderSubs();
       }
@@ -1920,6 +2058,7 @@
   XY.dialogs = {
     toast,
     confirm: confirmDialog,
+    askSaveChanges,
     lightbox,
     openSettings,
     openImport,

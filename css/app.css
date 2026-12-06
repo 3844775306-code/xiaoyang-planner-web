@@ -2227,6 +2227,11 @@ body.is-dragging .event { cursor: grabbing !important; }
 
 .quick-done-row { display: flex; }
 
+.unsaved-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 .quick-done {
   padding: 5px 9px;
   font-size: 10px;

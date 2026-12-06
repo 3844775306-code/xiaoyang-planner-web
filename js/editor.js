@@ -18,6 +18,7 @@
   let uploading = 0;
   let isClosing = false;
   let typeTouched = false;
+  let dirty = false;
 
   function icon(name) { return `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`; }
 
@@ -73,6 +74,7 @@
     removedImageIds = new Set();
     uploading = 0;
     isClosing = false;
+    dirty = false;
 
     render();
     document.body.style.overflow = "hidden";
@@ -97,6 +99,16 @@
       if (layer === node) { layer = null; drawer = null; draft = null; }
     }, 280);
     if (lastFocus && lastFocus.focus) setTimeout(() => lastFocus.focus(), 60);
+  }
+
+  async function requestClose() {
+    if (!layer || isClosing) return;
+    if (!dirty) { close(); return; }
+    const action = await XY.dialogs.askSaveChanges({
+      message: isNew ? "这个新任务还没保存，要保存后再关闭吗？" : "任务有未保存的修改，要保存后再关闭吗？",
+    });
+    if (action === "discard") { close(); return; }
+    if (action === "save") save();
   }
 
   /* ------------------------------------------------------------------ *
@@ -317,6 +329,8 @@
     host.innerHTML = html;
     layer = host.querySelector(".drawer-layer");
     drawer = host.querySelector(".drawer");
+    layer.addEventListener("input", () => { dirty = true; });
+    layer.addEventListener("change", () => { dirty = true; });
     bind();
     requestAnimationFrame(() => layer && layer.classList.add("is-open"));
   }
@@ -568,7 +582,7 @@
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
-        close();
+        requestClose();
       }
     });
   }
@@ -715,8 +729,9 @@
     const target = e.target.closest("[data-act]");
     if (!target || !layer.contains(target)) return;
     const act = target.getAttribute("data-act");
-    if (act === "close-drawer") { close(); return; }
+    if (act === "close-drawer") { requestClose(); return; }
     if (act === "save-task") { e.preventDefault(); save(); return; }
+    if (act !== "delete-task") dirty = true;
     if (act === "delete-task") { e.preventDefault(); removeTask(); return; }
     if (act === "pick-type") {
       draft.typeId = target.getAttribute("data-type");
