@@ -1340,40 +1340,6 @@ svg { display: block; }
 
 .draft-cancel:hover { color: var(--tomato); background: rgba(194, 91, 66, 0.08); }
 
-/* sleep band: from diary sleep window */
-.sleep-block {
-  position: absolute;
-  left: 2px;
-  right: 2px;
-  z-index: 2;
-  overflow: hidden;
-  padding: 2px 5px;
-  pointer-events: none;
-  color: #3f6f78;
-  background:
-    repeating-linear-gradient(135deg, rgba(91, 127, 149, 0.12) 0 7px, rgba(91, 127, 149, 0.045) 7px 14px),
-    rgba(91, 127, 149, 0.08);
-  border-left: 3px solid #6b93a3;
-  border-radius: 5px;
-}
-
-.sleep-block.is-morning { border-radius: 5px 5px 0 0; }
-.sleep-block.is-evening { border-radius: 0 0 5px 5px; }
-
-.sleep-label {
-  display: block;
-  overflow: hidden;
-  font-size: 8.5px;
-  font-weight: 700;
-  line-height: 1.3;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  opacity: 0.85;
-}
-
-.cal[data-view="week"] .sleep-label { font-size: 7px; }
-.cal[data-view="week"] .sleep-block { padding: 1px 3px; }
-
 .diary-sleep {
   flex: none;
   padding: 1px 4px;

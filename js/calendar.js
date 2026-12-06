@@ -115,45 +115,33 @@
    * 时间网格（日 / 三日 / 周）
    * ------------------------------------------------------------------ */
 
-  function sleepSegmentsFor(dateStr) {
-    const out = [];
+  function diaryWindowFor(dateStr) {
+    let start = 60;  // 1:00
+    let end = 360;   // 6:00
     const d = XY.store.diaryFor(dateStr);
     if (d && d.sleepStart && d.sleepEnd) {
-      const start = XY.util.hmToMin(d.sleepStart);
-      const end = XY.util.hmToMin(d.sleepEnd);
-      if (start < end) {
-        out.push({ start, end, kind: "same", label: `睡眠 ${d.sleepStart}–${d.sleepEnd}` });
-      } else if (start > end) {
-        if (end > 0) out.push({ start: 0, end, kind: "morning", label: `昨夜睡眠 00:00–${d.sleepEnd}` });
-        // 晚上的前半段从下一天的日记反推，避免同一天重复。
+      const s = XY.util.hmToMin(d.sleepStart);
+      const e = XY.util.hmToMin(d.sleepEnd);
+      if (s >= 0 && e >= 0 && s !== e) {
+        if (s < e) {
+          // 当天凌晨入睡：把日记块的上沿延伸到入睡时间、下沿延伸到起床时间。
+          if (s < 12 * 60) {
+            start = Math.min(start, s);
+            end = Math.max(end, e);
+          }
+        } else {
+          // 跨夜：当天只显示凌晨到起床的部分。
+          start = 0;
+          end = Math.max(end, e);
+        }
       }
     }
-    const nextDate = XY.util.ymd(XY.util.addDays(XY.util.parseYMD(dateStr), 1));
-    const next = XY.store.diaryFor(nextDate);
-    if (next && next.sleepStart && next.sleepEnd) {
-      const start = XY.util.hmToMin(next.sleepStart);
-      const end = XY.util.hmToMin(next.sleepEnd);
-      if (start > end && start < 1440) {
-        out.push({
-          start,
-          end: 1440,
-          kind: "evening",
-          label: `睡眠 ${next.sleepStart}–24:00（次日 ${next.sleepEnd}）`,
-        });
-      }
-    }
-    return out;
+    return { start, end };
   }
 
-  function sleepHTML(dateStr) {
-    return sleepSegmentsFor(dateStr).map((seg) => {
-      const top = (seg.start / 1440) * 100;
-      const height = ((seg.end - seg.start) / 1440) * 100;
-      if (height <= 0) return "";
-      return `<div class="sleep-block is-${seg.kind}" style="top:${top.toFixed(4)}%;height:${height.toFixed(4)}%" title="${E(seg.label)}">
-        <span class="sleep-label">${E(seg.label)}</span>
-      </div>`;
-    }).join("");
+  function diaryHasSleep(dateStr) {
+    const d = XY.store.diaryFor(dateStr);
+    return !!(d && d.sleepStart && d.sleepEnd);
   }
 
   function diaryHTML(dateStr) {
@@ -164,9 +152,13 @@
     const feeling = diary && diary.feeling ? diary.feeling : "";
     const text = diary && diary.text ? diary.text : "";
     const sleep = diary && diary.sleepStart && diary.sleepEnd ? `${diary.sleepStart}–${diary.sleepEnd}` : "";
-    return `<div class="diary-block ${text || feeling || sleep ? "has-content" : ""}" data-act="diary" data-date="${dateStr}" role="button" tabindex="0" title="1:00–6:00 日记 · 点击编辑">
+    const win = diaryWindowFor(dateStr);
+    const top = (win.start / 1440) * 100;
+    const height = ((win.end - win.start) / 1440) * 100;
+    const label = sleep ? `日记 · 睡眠 ${E(sleep)}` : "日记 · 1:00–6:00";
+    return `<div class="diary-block ${text || feeling || sleep ? "has-content" : ""}" style="top:${top.toFixed(4)}%;height:${height.toFixed(4)}%" data-act="diary" data-date="${dateStr}" role="button" tabindex="0" title="${label} · 点击编辑">
       <div class="diary-head">
-        <span class="diary-label">日记 · 1:00–6:00</span>
+        <span class="diary-label">${label}</span>
         ${weather ? `<span class="diary-weather">${E(weather)}</span>` : ""}
         ${sleep ? `<span class="diary-sleep">睡眠 ${E(sleep)}</span>` : ""}
       </div>
@@ -239,7 +231,6 @@
       }
       return `<div class="day-col ${isToday ? "is-today" : ""} ${wd >= 6 ? "is-weekend" : ""}" data-date="${ds}">
         ${lines.join("")}
-        ${sleepHTML(ds)}
         ${diaryHTML(ds)}
         ${events}
         ${isToday ? `<div class="now-line" style="top:${nowPct.toFixed(4)}%"><span class="now-sun"></span></div>` : ""}
@@ -286,7 +277,7 @@
       const occurrences = M.occurrencesOn(ds, { includeHidden: false });
       const annivs = XY.store.anniversariesOn(ds);
       const diary = XY.store.diaryFor(ds);
-      const hasSleep = sleepSegmentsFor(ds).length > 0;
+      const hasSleep = diaryHasSleep(ds);
       const hasDiary = !!(diary && (diary.text || diary.feeling || diary.weather || diary.sleepStart || diary.sleepEnd));
       const shown = occurrences.slice(0, annivs.length ? 3 : 4);
       const rest = occurrences.length - shown.length;
