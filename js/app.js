@@ -911,6 +911,52 @@
     window.addEventListener("pointercancel", up);
   }
 
+  function moveTaskOccurrence(task, fromDate, toDate, startMin, endMin) {
+    if (!task) return false;
+    const before = cloneState();
+    const start = U.minToHM(startMin);
+    const end = U.minToHM(endMin);
+    if (task.mode === "once") {
+      task.date = toDate;
+      task.start = start;
+      task.end = end;
+      task.updatedAt = new Date().toISOString();
+    } else {
+      const occ = XY.model.occurrenceOn(task, fromDate);
+      if (!occ) return false;
+      task.exceptions = task.exceptions || {};
+      task.exceptions[fromDate] = Object.assign({}, task.exceptions[fromDate] || {}, { deleted: true });
+      const clone = XY.model.defaultTask({
+        id: U.uid("t"),
+        title: occ.title,
+        typeId: task.typeId,
+        mode: "once",
+        date: toDate,
+        start,
+        end,
+        location: occ.location,
+        notes: occ.notes,
+        subtasks: JSON.parse(JSON.stringify(occ.subtasks || [])),
+        imageIds: (task.imageIds || []).slice(),
+        done: occ.done,
+        feeling: occ.feeling || "",
+        satisfaction: occ.satisfaction || "",
+      });
+      clone.updatedAt = new Date().toISOString();
+      XY.store.state.tasks.push(clone);
+      task.updatedAt = new Date().toISOString();
+    }
+    XY.store.save();
+    APP.refresh();
+    XY.dialogs.toast(`已移到 ${U.cnDate(U.parseYMD(toDate))} ${U.clock(startMin)}–${U.clock(endMin)}`, {
+      action: {
+        label: "撤销",
+        onClick: () => restoreState(before),
+      },
+    });
+    return true;
+  }
+
   function beginDrag(e, ev) {
     const task = XY.store.taskById(ev.getAttribute("data-id"));
     if (!task) return;
@@ -926,12 +972,15 @@
     const origEnd = Number(ev.getAttribute("data-end"));
     const duration = Math.max(10, origEnd - origStart);
     const startY = e.clientY;
+    const startX = e.clientX;
     const meta = ev.querySelector(".event-meta > span:first-child");
     let moved = false;
     let lastStart = origStart;
     let raf = 0;
     let nestTarget = null;
     let lastAlt = !!e.altKey;
+    let dropCol = col;
+    let dropDate = date;
     const touchMode = ev.classList.contains("is-touch-drag");
 
     function paint() {
@@ -956,12 +1005,39 @@
       if (nestTarget) nestTarget.classList.add("is-nest-target");
     }
 
+    function findDayCol(x, y) {
+      const hits = document.elementsFromPoint(x, y) || [];
+      for (const hit of hits) {
+        const day = hit.closest && hit.closest(".day-col");
+        if (day) return day;
+      }
+      return null;
+    }
+
+    function setDropDay(day) {
+      if (dropCol === day) return;
+      if (dropCol) dropCol.classList.remove("is-day-drop");
+      dropCol = day || col;
+      dropDate = dropCol.getAttribute("data-date");
+      if (dropCol !== col) dropCol.classList.add("is-day-drop");
+    }
+
+    function clearDropDay() {
+      if (dropCol) dropCol.classList.remove("is-day-drop");
+      dropCol = col;
+      dropDate = date;
+    }
+
     function move(mv) {
       lastAlt = !!mv.altKey;
+      const day = findDayCol(mv.clientX, mv.clientY);
+      if (day && day !== col) setDropDay(day);
+      else if (!day) setDropDay(col);
       if (touchMode || lastAlt) setNestTarget(findNestTarget(mv.clientX, mv.clientY));
       else setNestTarget(null);
       const dy = mv.clientY - startY;
-      if (!moved && Math.abs(dy) < 5) return;
+      const dx = mv.clientX - startX;
+      if (!moved && Math.abs(dy) < 5 && Math.abs(dx) < 5) return;
       moved = true;
       mv.preventDefault();
       document.body.classList.add("is-dragging");
@@ -977,6 +1053,7 @@
       document.body.classList.remove("is-dragging");
       if (evt && evt.type === "pointercancel") {
         setNestTarget(null);
+        clearDropDay();
         return;
       }
       const canNest = nestTarget && (touchMode || lastAlt || !!(evt && evt.altKey));
@@ -1003,12 +1080,21 @@
         }
         suppressClick = true;
         setTimeout(() => { suppressClick = false; }, 160);
+        clearDropDay();
         return;
       }
       setNestTarget(null);
-      if (!moved) return;
+      if (!moved) { clearDropDay(); return; }
       suppressClick = true;
       setTimeout(() => { suppressClick = false; }, 160);
+      if (dropDate && dropDate !== date) {
+        const targetDate = dropDate;
+        const targetStart = lastStart;
+        clearDropDay();
+        moveTaskOccurrence(XY.store.taskById(task.id), date, targetDate, targetStart, targetStart + duration);
+        return;
+      }
+      clearDropDay();
       const fresh = XY.store.taskById(task.id);
       if (!fresh) return;
       const oldStart = fresh.start;

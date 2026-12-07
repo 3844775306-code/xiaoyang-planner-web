@@ -1561,7 +1561,8 @@ svg { display: block; }
 }
 
 .day-col.is-subtask-drop,
-.month-cell.is-subtask-drop {
+.month-cell.is-subtask-drop,
+.day-col.is-day-drop {
   box-shadow: inset 0 0 0 2px var(--sun);
   background-color: rgba(231, 162, 59, 0.08) !important;
 }
