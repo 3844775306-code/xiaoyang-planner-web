@@ -1034,6 +1034,10 @@
   let quickSaveHandler = null;
   let quickClosing = false;
 
+  function hideQuickTaskForDrag() {
+    if (quickLayer) quickLayer.classList.add("is-drag-hidden");
+  }
+
   function closeQuickTask(opts) {
     opts = opts || {};
     if (!opts.force && quickDirtyCheck && quickDirtyCheck()) {
@@ -1110,7 +1114,7 @@
         </div>
         <input id="quickLocation" class="quick-input" value="${E(locationValue)}" placeholder="地点（可选）" maxlength="80" aria-label="地点">
         <textarea id="quickNotes" class="quick-notes" placeholder="备注（可选）" maxlength="2000" aria-label="备注">${E(notesValue)}</textarea>
-        <div class="quick-subs-head"><span>子任务</span><button type="button" data-quick-add-sub>＋ 添加</button></div>
+        <div class="quick-subs-head"><span>子任务</span><small>拖左侧标识到日历可移出</small><button type="button" data-quick-add-sub>＋ 添加</button></div>
         <div class="quick-subs" id="quickSubs"></div>
         <div class="quick-sub-add">
           <input id="quickSubInput" class="quick-input" placeholder="添加子任务" maxlength="120" autocomplete="off">
@@ -1337,7 +1341,6 @@
       const day = date;
       const x = e.clientX;
       const y = e.clientY;
-      closeQuickTask({ force: true });
       if (window.APP && APP.beginSubtaskDrag) APP.beginSubtaskDrag(parentId, day, subId, x, y);
     }, true);
 
@@ -2072,6 +2075,7 @@
     openJumpDate,
     openQuickTask,
     closeQuickTask,
+    hideQuickTaskForDrag,
     openDiary,
   };
 })();

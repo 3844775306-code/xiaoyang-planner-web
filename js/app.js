@@ -68,18 +68,18 @@
         typeId: parent.typeId || "growth",
         date: opts.date || date,
         start,
-        end: U.minToHM(Math.min(23 * 60 + 59, startMin + 60)),
+        end: U.minToHM(Math.min(23 * 60 + 59, startMin + 30)),
       });
     }
     task.title = task.title || sub.text || "未命名任务";
     if (opts.date) {
       task.date = opts.date;
       task.start = opts.start || task.start;
-      task.end = opts.end || U.minToHM(Math.min(23 * 60 + 59, U.hmToMin(task.start) + 60));
+      task.end = opts.end || U.minToHM(Math.min(23 * 60 + 59, U.hmToMin(task.start) + 30));
     } else if (!sub.origin) {
       task.date = date;
       task.start = parent.start || task.start;
-      task.end = parent.end || task.end;
+      task.end = U.minToHM(Math.min(23 * 60 + 59, U.hmToMin(task.start) + 30));
     }
     if (XY.store.taskById(task.id)) task.id = U.uid("t");
     if (sub.done) {
@@ -189,12 +189,13 @@
 
     beginSubtaskDrag(parentId, date, subId, startX, startY) {
       const parent = XY.store.taskById(parentId);
-      if (!parent) return;
+      if (!parent) return false;
       const ex = parent.exceptions && parent.exceptions[date];
       const active = ex && Array.isArray(ex.subtasks) ? ex.subtasks : parent.subtasks;
       const sub = (active || []).find((s) => s.id === subId) ||
         (parent.subtasks || []).find((s) => s.id === subId);
-      if (!sub) return;
+      if (!sub) return false;
+      XY.dialogs.hideQuickTaskForDrag();
 
       const ghost = document.createElement("div");
       ghost.className = "subtask-drag-ghost";
@@ -207,6 +208,7 @@
       let targetDay = null;
       let lastX = startX;
       let lastY = startY;
+      let moved = false;
 
       function placeGhost() {
         ghost.style.left = lastX + "px";
@@ -224,6 +226,7 @@
       function move(e) {
         lastX = e.clientX;
         lastY = e.clientY;
+        if (Math.hypot(lastX - startX, lastY - startY) > 5) moved = true;
         placeGhost();
         e.preventDefault();
         clearTargets();
@@ -274,7 +277,7 @@
           app.detachSubtask(parentId, date, subId, {
             date: dropDate,
             start: dropStart,
-            end: U.minToHM(Math.min(23 * 60 + 59, U.hmToMin(dropStart) + 60)),
+            end: U.minToHM(Math.min(23 * 60 + 59, U.hmToMin(dropStart) + 30)),
           });
         }
       }
@@ -286,8 +289,9 @@
         ghost.remove();
         document.body.classList.remove("is-dragging");
         document.body.style.touchAction = oldTouchAction;
-        if (e.type === "pointerup") dropTarget();
+        if (e.type === "pointerup" && moved) dropTarget();
         clearTargets();
+        XY.dialogs.closeQuickTask({ force: true });
       }
 
       function cancel() {
@@ -298,12 +302,14 @@
         document.body.classList.remove("is-dragging");
         document.body.style.touchAction = oldTouchAction;
         clearTargets();
+        XY.dialogs.closeQuickTask({ force: true });
       }
 
       placeGhost();
       window.addEventListener("pointermove", move);
       window.addEventListener("pointerup", finish);
       window.addEventListener("pointercancel", cancel);
+      return true;
     },
   };
   let installPrompt = null;
