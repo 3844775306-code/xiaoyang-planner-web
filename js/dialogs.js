@@ -1422,7 +1422,11 @@
       if (opts.anchorEl && opts.anchorEl.contains(e.target)) return;
       closeQuickTask();
     };
-    const onScroll = () => closeQuickTask();
+    const onScroll = (e) => {
+      // 内部滚动（正文 / 感受 / 子任务）不关闭窗口；页面滚动时重新贴住任务，而不是关掉。
+      if (quickLayer && e && e.target && quickLayer.contains(e.target)) return;
+      position();
+    };
     const onResize = () => position();
     setTimeout(() => { if (layer.isConnected) document.addEventListener("pointerdown", outside); }, 0);
     window.addEventListener("scroll", onScroll, true);
