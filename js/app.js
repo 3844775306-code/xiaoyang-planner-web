@@ -187,7 +187,7 @@
       return task;
     },
 
-    beginSubtaskDrag(parentId, date, subId, startX, startY) {
+    beginSubtaskDrag(parentId, date, subId, startX, startY, onDone) {
       const parent = XY.store.taskById(parentId);
       if (!parent) return false;
       const ex = parent.exceptions && parent.exceptions[date];
@@ -292,6 +292,7 @@
         if (e.type === "pointerup" && moved) dropTarget();
         clearTargets();
         XY.dialogs.closeQuickTask({ force: true });
+        layerDone();
       }
 
       function cancel() {
@@ -303,6 +304,11 @@
         document.body.style.touchAction = oldTouchAction;
         clearTargets();
         XY.dialogs.closeQuickTask({ force: true });
+        layerDone();
+      }
+
+      function layerDone() {
+        if (typeof onDone === "function") onDone();
       }
 
       placeGhost();

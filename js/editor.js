@@ -173,6 +173,7 @@
       return `<div class="agenda-empty" style="padding:6px 2px;color:var(--ink-4);font-size:11px">还没有子任务。把大事拆成几步，勾掉的时候会很爽。</div>`;
     }
     return draft.subtasks.map((s) => `<div class="sub-item ${s.done ? "is-done" : ""}" data-sub-id="${E(s.id)}">
+      <span class="sub-drag" data-sub-drag="${E(s.id)}" title="拖到日历移出为独立任务">${icon("grip")}</span>
       <button type="button" class="sub-check ${s.done ? "is-done" : ""}" data-act="toggle-sub" data-id="${E(s.id)}" aria-label="${s.done ? "标记未完成" : "标记完成"}">${icon("check")}</button>
       <input class="sub-text" data-sub-text="${E(s.id)}" value="${E(s.text)}" maxlength="120" aria-label="子任务内容">
       <button type="button" class="sub-del" data-act="delete-sub" data-id="${E(s.id)}" aria-label="删除子任务">${icon("close")}</button>
@@ -331,6 +332,30 @@
     drawer = host.querySelector(".drawer");
     layer.addEventListener("input", () => { dirty = true; });
     layer.addEventListener("change", () => { dirty = true; });
+    layer.addEventListener("pointerdown", (e) => {
+      const handle = e.target.closest("[data-sub-drag]");
+      if (!handle) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (isNew || dirty) {
+        XY.dialogs.toast("先把任务保存一下，再把子任务拖到日历");
+        return;
+      }
+      const subId = handle.getAttribute("data-sub-drag");
+      const task = XY.store.taskById(draft.id);
+      if (!task) return;
+      layer.classList.add("is-drag-hidden");
+      const started = window.APP && APP.beginSubtaskDrag
+        ? APP.beginSubtaskDrag(draft.id, draft.date, subId, e.clientX, e.clientY, () => {
+          layer.classList.remove("is-drag-hidden");
+          close(true);
+        })
+        : false;
+      if (!started) {
+        layer.classList.remove("is-drag-hidden");
+        XY.dialogs.toast("没有找到这个子任务，请刷新后再试");
+      }
+    }, true);
     bind();
     requestAnimationFrame(() => layer && layer.classList.add("is-open"));
   }

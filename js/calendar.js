@@ -124,13 +124,13 @@
       const e = XY.util.hmToMin(d.sleepEnd);
       if (s >= 0 && e >= 0 && s !== e) {
         if (s < e) {
-          // 日记块就是当天实际在床上的时间段。
+          // 当天在床上的完整时间段。
           start = s;
           end = e;
         } else {
-          // 跨夜：入睡发生在之前，当天在床上的部分是 00:00–起床。
+          // 跨夜：长度按整段睡眠计算，画在起床当天 00:00 之后。
           start = 0;
-          end = e;
+          end = Math.min(1440, 1440 - s + e);
         }
       }
     }
@@ -150,10 +150,17 @@
     const feeling = diary && diary.feeling ? diary.feeling : "";
     const text = diary && diary.text ? diary.text : "";
     const sleep = diary && diary.sleepStart && diary.sleepEnd ? `${diary.sleepStart}–${diary.sleepEnd}` : "";
+    let sleepLen = "";
+    if (sleep) {
+      const s = XY.util.hmToMin(diary.sleepStart);
+      const e = XY.util.hmToMin(diary.sleepEnd);
+      const mins = s < e ? e - s : 1440 - s + e;
+      sleepLen = `${Math.floor(mins / 60)}小时${mins % 60 ? (mins % 60) + "分" : ""}`;
+    }
     const win = diaryWindowFor(dateStr);
     const top = (win.start / 1440) * 100;
     const height = ((win.end - win.start) / 1440) * 100;
-    const label = sleep ? `日记 · 睡眠 ${E(sleep)}` : "日记 · 1:00–6:00";
+    const label = sleep ? `日记 · 睡眠 ${E(sleep)}（${E(sleepLen)}）` : "日记 · 1:00–6:00";
     return `<div class="diary-block ${text || feeling || sleep ? "has-content" : ""}" style="top:${top.toFixed(4)}%;height:${height.toFixed(4)}%" data-act="diary" data-date="${dateStr}" role="button" tabindex="0" title="${label} · 点击编辑">
       <div class="diary-head">
         <span class="diary-label">${label}</span>
